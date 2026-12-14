@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
 using AdaskoTheBeAsT.ValueSql.PerformanceTest.Entities;
@@ -16,99 +17,134 @@ namespace AdaskoTheBeAsT.ValueSql.PerformanceTest.Benchmarks;
 [RankColumn]
 public class LargeDatasetBenchmarks
 {
+    private const CommandBehavior FastBehavior = CommandBehavior.SequentialAccess | CommandBehavior.SingleResult;
+    private const string Query10K = "SELECT TOP 10000 Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products";
+    private const string Query100K = "SELECT Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products";
+
+    private DatabaseSetup? _setup;
     private string _connectionString = null!;
     private DbContextOptions<ProductDbContext> _dbContextOptions = null!;
 
     [GlobalSetup]
     public async Task SetupAsync()
     {
-        var setup = new DatabaseSetup();
-        await setup.InitializeAsync().ConfigureAwait(false);
-        _connectionString = setup.ConnectionString;
+        _setup = new DatabaseSetup();
+        await _setup.InitializeAsync().ConfigureAwait(false);
+        _connectionString = _setup.ConnectionString;
 
         _dbContextOptions = new DbContextOptionsBuilder<ProductDbContext>()
             .UseSqlServer(_connectionString)
             .Options;
     }
 
-    [Benchmark(Description = "ValueSql - Select 10K rows")]
-    public async Task<List<Product>> ValueSql_Select10KAsync()
+    [GlobalCleanup]
+    public async Task CleanupAsync()
+    {
+        if (_setup is not null)
+        {
+            await _setup.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    [Benchmark(Description = "ValueSql ReadAllSync - 10K rows")]
+    public List<Product> ValueSql_Select10KSync()
+    {
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = Query10K;
+        using var reader = command.ExecuteReader(FastBehavior);
+        var mapper = default(ProductMapper);
+        return mapper.ReadAllSync(reader, 10000);
+    }
+
+    [Benchmark(Description = "ValueSql ReadAllAsync - 10K rows")]
+    public async ValueTask<List<Product>> ValueSql_Select10KAsync()
     {
         await using var connection = new SqlConnection(_connectionString);
         await connection.OpenAsync().ConfigureAwait(false);
-
-        var mapper = new ProductMapper();
-        var products = new List<Product>(10000);
-
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT TOP 10000 Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products";
-
-        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-        while (await reader.ReadAsync().ConfigureAwait(false))
-        {
-            products.Add(mapper.Map(reader));
-        }
-
-        return products;
+        command.CommandText = Query10K;
+        await using var reader = await command.ExecuteReaderAsync(FastBehavior).ConfigureAwait(false);
+        var mapper = default(ProductMapper);
+        return await mapper.ReadAllAsync(reader, 10000).ConfigureAwait(false);
     }
 
-    [Benchmark(Description = "Dapper - Select 10K rows")]
+    [Benchmark(Description = "ValueSql Struct Sync - 10K rows")]
+    public List<ProductStruct> ValueSql_Select10KStructSync()
+    {
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = Query10K;
+        using var reader = command.ExecuteReader(FastBehavior);
+        var mapper = default(ProductStructMapper);
+        return mapper.ReadAllSync(reader, 10000);
+    }
+
+    [Benchmark(Description = "Dapper - 10K rows")]
     public async Task<List<Product>> Dapper_Select10KAsync()
     {
         await using var connection = new SqlConnection(_connectionString);
-        var result = await connection.QueryAsync<Product>(
-            "SELECT TOP 10000 Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products").ConfigureAwait(false);
+        var result = await connection.QueryAsync<Product>(Query10K).ConfigureAwait(false);
         return result.ToList();
     }
 
-    [Benchmark(Description = "EF Core - Select 10K rows")]
+    [Benchmark(Description = "EF Core - 10K rows")]
     public async Task<List<Product>> EfCore_Select10KAsync()
     {
         await using var context = new ProductDbContext(_dbContextOptions);
-        return await context.Products
-            .AsNoTracking()
-            .Take(10000)
-            .ToListAsync()
-            .ConfigureAwait(false);
+        return await context.Products.AsNoTracking().Take(10000).ToListAsync().ConfigureAwait(false);
     }
 
-    [Benchmark(Description = "ValueSql - Select All 100K rows")]
-    public async Task<List<Product>> ValueSql_SelectAllAsync()
+    [Benchmark(Description = "ValueSql ReadAllSync - 100K rows")]
+    public List<Product> ValueSql_SelectAllSync()
+    {
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = Query100K;
+        using var reader = command.ExecuteReader(FastBehavior);
+        var mapper = default(ProductMapper);
+        return mapper.ReadAllSync(reader, 100000);
+    }
+
+    [Benchmark(Description = "ValueSql ReadAllAsync - 100K rows")]
+    public async ValueTask<List<Product>> ValueSql_SelectAllAsync()
     {
         await using var connection = new SqlConnection(_connectionString);
         await connection.OpenAsync().ConfigureAwait(false);
-
-        var mapper = new ProductMapper();
-        var products = new List<Product>(100000);
-
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products";
-
-        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-        while (await reader.ReadAsync().ConfigureAwait(false))
-        {
-            products.Add(mapper.Map(reader));
-        }
-
-        return products;
+        command.CommandText = Query100K;
+        await using var reader = await command.ExecuteReaderAsync(FastBehavior).ConfigureAwait(false);
+        var mapper = default(ProductMapper);
+        return await mapper.ReadAllAsync(reader, 100000).ConfigureAwait(false);
     }
 
-    [Benchmark(Description = "Dapper - Select All 100K rows")]
+    [Benchmark(Description = "ValueSql Struct Sync - 100K rows")]
+    public List<ProductStruct> ValueSql_SelectAllStructSync()
+    {
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = Query100K;
+        using var reader = command.ExecuteReader(FastBehavior);
+        var mapper = default(ProductStructMapper);
+        return mapper.ReadAllSync(reader, 100000);
+    }
+
+    [Benchmark(Description = "Dapper - 100K rows")]
     public async Task<List<Product>> Dapper_SelectAllAsync()
     {
         await using var connection = new SqlConnection(_connectionString);
-        var result = await connection.QueryAsync<Product>(
-            "SELECT Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products").ConfigureAwait(false);
+        var result = await connection.QueryAsync<Product>(Query100K).ConfigureAwait(false);
         return result.ToList();
     }
 
-    [Benchmark(Description = "EF Core - Select All 100K rows")]
+    [Benchmark(Description = "EF Core - 100K rows")]
     public async Task<List<Product>> EfCore_SelectAllAsync()
     {
         await using var context = new ProductDbContext(_dbContextOptions);
-        return await context.Products
-            .AsNoTracking()
-            .ToListAsync()
-            .ConfigureAwait(false);
+        return await context.Products.AsNoTracking().ToListAsync().ConfigureAwait(false);
     }
 }

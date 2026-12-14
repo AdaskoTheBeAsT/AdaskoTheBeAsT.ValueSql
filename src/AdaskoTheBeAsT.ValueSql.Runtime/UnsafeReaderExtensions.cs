@@ -5,7 +5,11 @@ using Microsoft.Data.SqlClient;
 namespace AdaskoTheBeAsT.ValueSql.Runtime;
 
 /// <summary>
-/// Unsafe high-performance reader extensions for maximum throughput.
+/// Reader extension helpers used by generated mappers.
+/// Nullable helpers leverage <c>SqlDataReader.GetSql*</c> single-lookup getters where SQL types match
+/// cleanly (avoiding redundant <c>IsDBNull</c> + <c>Get*</c> double column reads), and <see cref="GetBytesFast"/>
+/// / <see cref="GetNullableBytes"/> use <c>GetSqlBinary</c> to bypass generic <c>GetFieldValue&lt;byte[]&gt;</c> dispatch.
+/// <see cref="GetCharFast"/>/<see cref="GetNullableChar"/> work around <c>SqlDataReader.GetChar</c> throwing at runtime.
 /// </summary>
 public static class UnsafeReaderExtensions
 {
@@ -21,7 +25,117 @@ public static class UnsafeReaderExtensions
     [SkipLocalsInit]
     public static string? GetNullableString(this SqlDataReader reader, int ordinal)
     {
-        return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
+        var value = reader.GetSqlString(ordinal);
+        return value.IsNull ? null : value.Value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static bool? GetNullableBoolean(this SqlDataReader reader, int ordinal)
+    {
+        var value = reader.GetSqlBoolean(ordinal);
+        return value.IsNull ? null : value.Value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static byte? GetNullableByte(this SqlDataReader reader, int ordinal)
+    {
+        var value = reader.GetSqlByte(ordinal);
+        return value.IsNull ? null : value.Value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static short? GetNullableInt16(this SqlDataReader reader, int ordinal)
+    {
+        var value = reader.GetSqlInt16(ordinal);
+        return value.IsNull ? null : value.Value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static int? GetNullableInt32(this SqlDataReader reader, int ordinal)
+    {
+        var value = reader.GetSqlInt32(ordinal);
+        return value.IsNull ? null : value.Value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static long? GetNullableInt64(this SqlDataReader reader, int ordinal)
+    {
+        var value = reader.GetSqlInt64(ordinal);
+        return value.IsNull ? null : value.Value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static float? GetNullableSingle(this SqlDataReader reader, int ordinal)
+    {
+        var value = reader.GetSqlSingle(ordinal);
+        return value.IsNull ? null : value.Value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static double? GetNullableDouble(this SqlDataReader reader, int ordinal)
+    {
+        var value = reader.GetSqlDouble(ordinal);
+        return value.IsNull ? null : value.Value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static Guid? GetNullableGuid(this SqlDataReader reader, int ordinal)
+    {
+        var value = reader.GetSqlGuid(ordinal);
+        return value.IsNull ? null : value.Value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static decimal? GetNullableDecimal(this SqlDataReader reader, int ordinal)
+    {
+        // Keep IsDBNull + GetDecimal instead of GetSqlDecimal so SQL MONEY/SMALLMONEY columns remain supported.
+        return reader.IsDBNull(ordinal) ? null : reader.GetDecimal(ordinal);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static DateTime? GetNullableDateTime(this SqlDataReader reader, int ordinal)
+    {
+        // Keep IsDBNull + GetDateTime instead of GetSqlDateTime so DATETIME2 full precision and range are preserved.
+        return reader.IsDBNull(ordinal) ? null : reader.GetDateTime(ordinal);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static DateTimeOffset? GetNullableDateTimeOffset(this SqlDataReader reader, int ordinal)
+    {
+        return reader.IsDBNull(ordinal) ? null : reader.GetDateTimeOffset(ordinal);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static TimeSpan? GetNullableTimeSpan(this SqlDataReader reader, int ordinal)
+    {
+        return reader.IsDBNull(ordinal) ? null : reader.GetTimeSpan(ordinal);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static byte[] GetBytesFast(this SqlDataReader reader, int ordinal)
+    {
+        return reader.GetSqlBinary(ordinal).Value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static byte[]? GetNullableBytes(this SqlDataReader reader, int ordinal)
+    {
+        var value = reader.GetSqlBinary(ordinal);
+        return value.IsNull ? null : value.Value;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -85,5 +199,35 @@ public static class UnsafeReaderExtensions
     public static bool IsDBNullFast(this SqlDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal);
+    }
+
+    /// <summary>
+    /// Reads a single <see cref="char"/> value. <c>SqlDataReader.GetChar</c> is unsupported and
+    /// throws, so the value is read as a string (typically <c>char(1)</c>/<c>nchar(1)</c>) and the
+    /// first character is returned.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static char GetCharFast(this SqlDataReader reader, int ordinal)
+    {
+        var value = reader.GetString(ordinal);
+        return value.Length > 0 ? value[0] : '\0';
+    }
+
+    /// <summary>
+    /// Reads a nullable <see cref="char"/> value in a single lookup, returning <c>null</c> for <c>DBNull</c>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [SkipLocalsInit]
+    public static char? GetNullableChar(this SqlDataReader reader, int ordinal)
+    {
+        var value = reader.GetSqlString(ordinal);
+        if (value.IsNull)
+        {
+            return null;
+        }
+
+        var text = value.Value;
+        return text.Length > 0 ? text[0] : '\0';
     }
 }

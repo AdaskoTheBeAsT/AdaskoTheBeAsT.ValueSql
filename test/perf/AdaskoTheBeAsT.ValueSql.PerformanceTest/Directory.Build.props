@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <IsPerformanceProject>true</IsPerformanceProject>
+  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)..\..\..\Directory.Build.props" />
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <Features>runtime-async=on</Features>
+  </PropertyGroup>
+</Project>

@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Text;
 using AdaskoTheBeAsT.ValueSql.SourceGenerator.Abstractions;
 using Microsoft.CodeAnalysis;
@@ -17,25 +16,20 @@ public abstract class SourceGeneratorHelperBase
         _mapperClassGenerator = mapperClassGenerator;
     }
 
-    public void GenerateCode(
+    public void GenerateMapper(
         SourceProductionContext context,
-        Compilation compilation,
-        ValueSqlGeneratorOptions options,
-        IList<(INamedTypeSymbol TypeSymbol, IList<PropertyColumnInfo> Properties)> typesToGenerate)
+        MapperTypeInfo mapperType)
     {
-        foreach (var (typeSymbol, properties) in typesToGenerate)
-        {
-            var namespaceName = typeSymbol.ContainingNamespace.ToDisplayString();
-            var className = typeSymbol.Name;
+        var content = _mapperClassGenerator.Generate(mapperType);
 
-            var content = _mapperClassGenerator.Generate(namespaceName, className, properties);
-            context.AddSource($"{className}Mapper.g.cs", SourceText.From(content, Encoding.UTF8));
-        }
+        var hintName = mapperType.NamespaceName.Length == 0
+            ? $"{mapperType.MapperName}.g.cs"
+            : $"{mapperType.NamespaceName}.{mapperType.MapperName}.g.cs";
 
-        GenerateAdditionalFiles(context, options);
+        context.AddSource(hintName, SourceText.From(content, Encoding.UTF8));
     }
 
-    protected abstract void GenerateAdditionalFiles(
+    public abstract void GenerateAdditionalFiles(
         SourceProductionContext context,
         ValueSqlGeneratorOptions options);
 }

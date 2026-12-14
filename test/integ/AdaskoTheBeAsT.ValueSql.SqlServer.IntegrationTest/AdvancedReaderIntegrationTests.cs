@@ -1,0 +1,369 @@
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Threading.Tasks;
+using AdaskoTheBeAsT.ValueSql.Runtime;
+using AdaskoTheBeAsT.ValueSql.Runtime.Buffering;
+using AwesomeAssertions;
+using Microsoft.Data.SqlClient;
+using Xunit;
+
+namespace AdaskoTheBeAsT.ValueSql.SqlServer.IntegrationTest;
+
+[Collection(SqlServerCollection.Name)]
+public sealed class AdvancedReaderIntegrationTests
+{
+    private const string SelectAllPersons =
+        "SELECT Id, Name, Nickname, Grade, Flag, Score, Ratio, Ticks, IsActive, CreatedAt, ExternalId FROM dbo.Person ORDER BY Id";
+
+    private const string SelectAllPersonsReversed =
+        "SELECT ExternalId, CreatedAt, IsActive, Ticks, Ratio, Score, Flag, Grade, Nickname, Name, Id FROM dbo.Person ORDER BY Id";
+
+    private const string SelectPersonStructs =
+        "SELECT Id, Name, Nickname, IsActive FROM dbo.Person ORDER BY Id";
+
+    private const string SelectNullableSamples =
+        "SELECT Id, BoolVal, ByteVal, ShortVal, IntVal, LongVal, FloatVal, DoubleVal, MoneyVal, DecimalVal, GuidVal, StringVal, CharVal, DateTimeVal, DateTimeOffsetVal, TimeSpanVal, BinaryVal FROM dbo.NullableSample ORDER BY Id";
+
+    private const string SelectCatalogItems =
+        "SELECT Id, Name, Category, Region FROM dbo.CatalogItem ORDER BY Id";
+
+    private readonly SqlServerContainerFixture _fixture;
+
+    public AdvancedReaderIntegrationTests(SqlServerContainerFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    [Fact]
+    public async Task GeneratedBatchReadAll_ShouldWorkAsyncAndSync_WithSequentialAccess()
+    {
+        await using var connection = new SqlConnection(_fixture.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = SelectAllPersons;
+
+        var mapper = default(PersonMapper);
+        await using var reader = await command.ExecuteReaderAsync(
+            CommandBehavior.SequentialAccess | CommandBehavior.SingleResult);
+
+        var people = await mapper.ReadAllAsync(reader);
+        people.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
+        people[0].Name.Should().Be("Alice");
+        people[4].Name.Should().Be("Eve");
+    }
+
+    [Fact]
+    public void GeneratedBatchReadAllSync_AndReadAllInto_ShouldWorkWithSequentialAccess()
+    {
+        using var connection = new SqlConnection(_fixture.ConnectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = SelectAllPersons;
+
+        var mapper = default(PersonMapper);
+        using (var reader = command.ExecuteReader(CommandBehavior.SequentialAccess | CommandBehavior.SingleResult))
+        {
+            var people = mapper.ReadAllSync(reader);
+            people.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
+            people[1].Nickname.Should().BeNull();
+        }
+
+        using (var reader = command.ExecuteReader(CommandBehavior.SequentialAccess | CommandBehavior.SingleResult))
+        {
+            var buffer = new Person[2];
+            var total = 0;
+            int read;
+            while ((read = mapper.ReadAllInto(reader, buffer)) > 0)
+            {
+                total += read;
+            }
+
+            total.Should().Be(SqlServerContainerFixture.SeededRowCount);
+        }
+    }
+
+    [Fact]
+    public async Task ReadAllWithOrdinals_ShouldDetectSequentialAndHandleReorderedColumns()
+    {
+        await using var connection = new SqlConnection(_fixture.ConnectionString);
+        await connection.OpenAsync();
+        var mapper = default(PersonMapper);
+
+        await using (var cmdSeq = connection.CreateCommand())
+        {
+            cmdSeq.CommandText = SelectAllPersons;
+            await using var reader = await cmdSeq.ExecuteReaderAsync(CommandBehavior.SingleResult);
+            var ordinals = new PersonMapper.Ordinals(reader);
+            ordinals.IsSequential.Should().BeTrue();
+        }
+
+        await using (var cmdRev = connection.CreateCommand())
+        {
+            cmdRev.CommandText = SelectAllPersonsReversed;
+            await using var reader = await cmdRev.ExecuteReaderAsync(CommandBehavior.SingleResult);
+            var ordinals = new PersonMapper.Ordinals(reader);
+            ordinals.IsSequential.Should().BeFalse();
+
+            var people = await mapper.ReadAllWithOrdinalsAsync(reader);
+            people.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
+            people[0].Id.Should().Be(1);
+            people[0].Name.Should().Be("Alice");
+            people[1].Id.Should().Be(2);
+            people[1].Nickname.Should().BeNull();
+        }
+    }
+
+    [Fact]
+    public async Task ValueSqlReader_QueryAndFirstOrDefault_ShouldWorkForClassesAndStructs()
+    {
+        await using var connection = new SqlConnection(_fixture.ConnectionString);
+        await connection.OpenAsync();
+
+        var all = await ValueSqlReader.QueryAsync<Person, PersonMapper>(
+            connection,
+            SelectAllPersons,
+            default(PersonMapper));
+        all.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
+
+        var firstClass = await ValueSqlReader.QueryFirstOrDefaultAsync<Person, PersonMapper>(
+            connection,
+            SelectAllPersons,
+            default(PersonMapper));
+        firstClass.Should().NotBeNull();
+        firstClass.Id.Should().Be(1);
+
+        var firstStruct = await ValueSqlReader.QueryFirstOrDefaultStructAsync<PersonStruct, PersonStructMapper>(
+            connection,
+            SelectPersonStructs,
+            default(PersonStructMapper));
+        firstStruct.Should().NotBeNull();
+        firstStruct.Value.Name.Should().Be("Alice");
+        firstStruct.Value.IsActive.Should().BeTrue();
+
+        var missingStruct = await ValueSqlReader.QueryFirstOrDefaultStructAsync<PersonStruct, PersonStructMapper>(
+            connection,
+            "SELECT Id, Name, Nickname, IsActive FROM dbo.Person WHERE Id = -999",
+            default(PersonStructMapper));
+        missingStruct.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ValueSqlReader_QueryPagedAsync_ShouldReturnItemsAndTotalCount()
+    {
+        await using var connection = new SqlConnection(_fixture.ConnectionString);
+        await connection.OpenAsync();
+
+        const string pagedSql =
+            "SELECT Id, Name, Nickname, Grade, Flag, Score, Ratio, Ticks, IsActive, CreatedAt, ExternalId " +
+            "FROM dbo.Person ORDER BY Id OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY; " +
+            "SELECT COUNT(*) FROM dbo.Person;";
+
+        var page = await ValueSqlReader.QueryPagedAsync<Person, PersonMapper>(
+            connection,
+            pagedSql,
+            default(PersonMapper),
+            skip: 1,
+            take: 2);
+
+        page.TotalCount.Should().Be(SqlServerContainerFixture.SeededRowCount);
+        page.Items.Should().HaveCount(2);
+        page.Items[0].Id.Should().Be(2);
+        page.Items[1].Id.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task ZeroGcApis_ReadInto_Buffer_Visitor_Enumerate_ShouldReadAllRows()
+    {
+        await using var connection = new SqlConnection(_fixture.ConnectionString);
+        await connection.OpenAsync();
+        var mapper = default(PersonMapper);
+
+        await using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = SelectAllPersons;
+            await using var reader = await cmd.ExecuteReaderAsync(
+                CommandBehavior.SequentialAccess | CommandBehavior.SingleResult);
+
+            var chunk = new Person[2];
+            var totalAsync = 0;
+            int count;
+            while ((count = await ValueSqlReader.ReadIntoAsync<Person, PersonMapper>(reader, mapper, chunk)) > 0)
+            {
+                totalAsync += count;
+            }
+
+            totalAsync.Should().Be(SqlServerContainerFixture.SeededRowCount);
+        }
+
+        using var arrayBuffer = new ArrayBuffer<Person>(4);
+        await using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = SelectAllPersons;
+            await using var reader = await cmd.ExecuteReaderAsync(
+                CommandBehavior.SequentialAccess | CommandBehavior.SingleResult);
+
+            var added = await ValueSqlReader.ReadIntoBufferAsync(reader, mapper, arrayBuffer);
+            added.Should().Be(SqlServerContainerFixture.SeededRowCount);
+            arrayBuffer.Count.Should().Be(SqlServerContainerFixture.SeededRowCount);
+            arrayBuffer.WrittenSpan[0].Name.Should().Be("Alice");
+        }
+
+        arrayBuffer.Reset();
+        arrayBuffer.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void ZeroGcSyncApis_ForEachAndEnumerate_ShouldProcessAllRows()
+    {
+        using var connection = new SqlConnection(_fixture.ConnectionString);
+        connection.Open();
+        var mapper = default(PersonMapper);
+
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = SelectAllPersons;
+            using var reader = cmd.ExecuteReader(CommandBehavior.SequentialAccess | CommandBehavior.SingleResult);
+
+            var visitor = default(PersonIdSumVisitor);
+            var visited = ValueSqlReader.ForEachSync<Person, PersonMapper, PersonIdSumVisitor>(reader, mapper, ref visitor);
+            visited.Should().Be(SqlServerContainerFixture.SeededRowCount);
+            visitor.Count.Should().Be(5);
+            visitor.Sum.Should().Be(15);
+        }
+
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = SelectAllPersons;
+            using var reader = cmd.ExecuteReader(CommandBehavior.SequentialAccess | CommandBehavior.SingleResult);
+
+            var names = new List<string>();
+            foreach (var person in ValueSqlReader.EnumerateSync<Person, PersonMapper>(reader, mapper))
+            {
+                names.Add(person.Name);
+            }
+
+            names.Should().Equal("Alice", "Bob", "Cara", "Dan", "Eve");
+        }
+    }
+
+    [Theory]
+    [InlineData(CommandBehavior.Default)]
+    [InlineData(CommandBehavior.SequentialAccess)]
+    public async Task NullableGettersAndBinary_ShouldHandleValuesAndNulls_UnderBothCommandBehaviors(
+        CommandBehavior behavior)
+    {
+        await using var connection = new SqlConnection(_fixture.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = SelectNullableSamples;
+
+        var mapper = default(NullableSampleMapper);
+        await using var reader = await command.ExecuteReaderAsync(behavior | CommandBehavior.SingleResult);
+        var rows = await mapper.ReadAllAsync(reader);
+
+        rows.Should().HaveCount(2);
+
+        AssertPopulatedNullableSample(rows[0]);
+        AssertNullNullableSample(rows[1]);
+    }
+
+    [Theory]
+    [InlineData(CommandBehavior.Default)]
+    [InlineData(CommandBehavior.SequentialAccess)]
+    public async Task BinaryReaderExtensions_ShouldReadBlobAndHandleNulls(CommandBehavior behavior)
+    {
+        await using var connection = new SqlConnection(_fixture.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT BinaryVal FROM dbo.NullableSample ORDER BY Id";
+
+        await using (var reader = await command.ExecuteReaderAsync(behavior | CommandBehavior.SingleResult))
+        {
+            (await reader.ReadAsync()).Should().BeTrue();
+            await using var stream = await reader.GetBinaryAsStreamOrNullAsync(0);
+            stream.Should().NotBeNull();
+            stream.ToArray().Should().Equal(0xDE, 0xAD, 0xBE, 0xEF);
+
+            (await reader.ReadAsync()).Should().BeTrue();
+            await using var nullStream = await reader.GetBinaryAsStreamOrNullAsync(0);
+            nullStream.Should().BeNull();
+        }
+
+        await using (var reader = await command.ExecuteReaderAsync(behavior | CommandBehavior.SingleResult))
+        {
+            (await reader.ReadAsync()).Should().BeTrue();
+            using var rented = reader.GetBinaryAsRentedBytes(0);
+            rented.IsEmpty.Should().BeFalse();
+            rented.ToArray().Should().Equal(0xDE, 0xAD, 0xBE, 0xEF);
+
+            (await reader.ReadAsync()).Should().BeTrue();
+            using var nullRented = reader.GetBinaryAsRentedBytes(0);
+            nullRented.IsEmpty.Should().BeTrue();
+        }
+    }
+
+    [Fact]
+    public async Task DeduplicateAttribute_ShouldShareStringInstancesAcrossRows()
+    {
+        await using var connection = new SqlConnection(_fixture.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = SelectCatalogItems;
+
+        var mapper = default(CatalogRecordMapper);
+        await using var reader = await command.ExecuteReaderAsync(
+            CommandBehavior.SequentialAccess | CommandBehavior.SingleResult);
+
+        var items = await mapper.ReadAllAsync(reader);
+        items.Should().HaveCount(4);
+
+        ReferenceEquals(items[0].Category, items[1].Category).Should().BeTrue();
+        ReferenceEquals(items[0].Category, items[2].Category).Should().BeTrue();
+        ReferenceEquals(items[0].Region, items[1].Region).Should().BeTrue();
+        items[2].Region.Should().BeNull();
+        items[3].Category.Should().Be("Books");
+    }
+
+    private static void AssertPopulatedNullableSample(NullableSample populated)
+    {
+        populated.Id.Should().Be(1);
+        populated.BoolVal.Should().BeTrue();
+        populated.ByteVal.Should().Be(7);
+        populated.ShortVal.Should().Be(-123);
+        populated.IntVal.Should().Be(456789);
+        populated.LongVal.Should().Be(9876543210L);
+        populated.FloatVal.Should().BeApproximately(1.25f, 0.001f);
+        populated.DoubleVal.Should().BeApproximately(3.5d, 0.001d);
+        populated.MoneyVal.Should().Be(19.99m);
+        populated.DecimalVal.Should().Be(1234.5678m);
+        populated.GuidVal.Should().Be(new Guid("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"));
+        populated.StringVal.Should().Be("Hello");
+        populated.CharVal.Should().Be('Z');
+        populated.DateTimeVal.Should().Be(new DateTime(2025, 3, 15, 14, 30, 0, DateTimeKind.Unspecified));
+        populated.DateTimeOffsetVal.Should().Be(new DateTimeOffset(2025, 3, 15, 14, 30, 0, TimeSpan.FromHours(2)));
+        populated.TimeSpanVal.Should().Be(new TimeSpan(9, 15, 30));
+        populated.BinaryVal.Should().Equal(0xDE, 0xAD, 0xBE, 0xEF);
+    }
+
+    private static void AssertNullNullableSample(NullableSample nulls)
+    {
+        nulls.Id.Should().Be(2);
+        nulls.BoolVal.Should().BeNull();
+        nulls.ByteVal.Should().BeNull();
+        nulls.ShortVal.Should().BeNull();
+        nulls.IntVal.Should().BeNull();
+        nulls.LongVal.Should().BeNull();
+        nulls.FloatVal.Should().BeNull();
+        nulls.DoubleVal.Should().BeNull();
+        nulls.MoneyVal.Should().BeNull();
+        nulls.DecimalVal.Should().BeNull();
+        nulls.GuidVal.Should().BeNull();
+        nulls.StringVal.Should().BeNull();
+        nulls.CharVal.Should().BeNull();
+        nulls.DateTimeVal.Should().BeNull();
+        nulls.DateTimeOffsetVal.Should().BeNull();
+        nulls.TimeSpanVal.Should().BeNull();
+        nulls.BinaryVal.Should().BeNull();
+    }
+}

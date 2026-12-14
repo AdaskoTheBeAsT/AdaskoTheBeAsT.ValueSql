@@ -6,7 +6,7 @@ namespace AdaskoTheBeAsT.ValueSql.Attributes;
 /// Specifies column metadata for TVP and query mapping.
 /// Use to configure SQL type details like string length, decimal precision, etc.
 /// </summary>
-[AttributeUsage(AttributeTargets.Property)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
 public sealed class ValueSqlColumnAttribute : Attribute
 {
     /// <summary>
@@ -61,4 +61,10 @@ public sealed class ValueSqlColumnAttribute : Attribute
     /// Use 3 for milliseconds, 0 for seconds only.
     /// </summary>
     public byte DateTimePrecision { get; set; } = 7;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether repeated values in this low-cardinality string column
+    /// should be deduplicated through a per-query <c>ValueSqlStringCache</c>.
+    /// </summary>
+    public bool Deduplicate { get; set; }
 }

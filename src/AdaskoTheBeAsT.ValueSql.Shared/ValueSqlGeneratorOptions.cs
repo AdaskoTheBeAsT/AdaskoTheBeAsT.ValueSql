@@ -1,6 +1,6 @@
 namespace AdaskoTheBeAsT.ValueSql.SourceGenerator;
 
-public sealed class ValueSqlGeneratorOptions
+public sealed record ValueSqlGeneratorOptions
 {
     public ValueSqlGeneratorOptions(
         string schema,

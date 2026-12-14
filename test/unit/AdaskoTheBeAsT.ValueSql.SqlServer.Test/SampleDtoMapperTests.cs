@@ -1,7 +1,7 @@
 using System;
 using System.Data;
-using FluentAssertions;
-using NSubstitute;
+using AwesomeAssertions;
+using Moq;
 using Xunit;
 
 namespace AdaskoTheBeAsT.ValueSql.SqlServer.Test;
@@ -12,7 +12,7 @@ public class SampleDtoMapperTests
     public void Map_ShouldMapAllProperties_WhenAllValuesPresent()
     {
         // Arrange
-        var reader = Substitute.For<IDataReader>();
+        var reader = new Mock<IDataReader>(MockBehavior.Loose);
         var expectedId = 42;
         var expectedName = "Test Name";
         var expectedDesc = "Test Description";
@@ -21,19 +21,19 @@ public class SampleDtoMapperTests
         var expectedCreatedAt = new DateTime(2024, 1, 15, 10, 30, 0, DateTimeKind.Utc);
         var expectedExternalId = Guid.NewGuid();
 
-        reader.IsDBNull(Arg.Any<int>()).Returns(false);
-        reader.GetInt32(0).Returns(expectedId);
-        reader.GetString(1).Returns(expectedName);
-        reader.GetString(2).Returns(expectedDesc);
-        reader.GetDecimal(3).Returns(expectedPrice);
-        reader.GetBoolean(4).Returns(expectedIsActive);
-        reader.GetDateTime(5).Returns(expectedCreatedAt);
-        reader.GetGuid(6).Returns(expectedExternalId);
+        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(false);
+        reader.Setup(r => r.GetInt32(0)).Returns(expectedId);
+        reader.Setup(r => r.GetString(1)).Returns(expectedName);
+        reader.Setup(r => r.GetString(2)).Returns(expectedDesc);
+        reader.Setup(r => r.GetDecimal(3)).Returns(expectedPrice);
+        reader.Setup(r => r.GetBoolean(4)).Returns(expectedIsActive);
+        reader.Setup(r => r.GetDateTime(5)).Returns(expectedCreatedAt);
+        reader.Setup(r => r.GetGuid(6)).Returns(expectedExternalId);
 
         var mapper = default(SampleDtoMapper);
 
         // Act
-        var result = mapper.Map(reader);
+        var result = mapper.Map(reader.Object);
 
         // Assert
         result.Id.Should().Be(expectedId);
@@ -49,25 +49,25 @@ public class SampleDtoMapperTests
     public void Map_ShouldHandleNullValues_ForNullableProperties()
     {
         // Arrange
-        var reader = Substitute.For<IDataReader>();
-        reader.IsDBNull(0).Returns(false);
-        reader.IsDBNull(1).Returns(false);
-        reader.IsDBNull(2).Returns(true);
-        reader.IsDBNull(3).Returns(false);
-        reader.IsDBNull(4).Returns(false);
-        reader.IsDBNull(5).Returns(false);
-        reader.IsDBNull(6).Returns(true);
+        var reader = new Mock<IDataReader>(MockBehavior.Loose);
+        reader.Setup(r => r.IsDBNull(0)).Returns(false);
+        reader.Setup(r => r.IsDBNull(1)).Returns(false);
+        reader.Setup(r => r.IsDBNull(2)).Returns(true);
+        reader.Setup(r => r.IsDBNull(3)).Returns(false);
+        reader.Setup(r => r.IsDBNull(4)).Returns(false);
+        reader.Setup(r => r.IsDBNull(5)).Returns(false);
+        reader.Setup(r => r.IsDBNull(6)).Returns(true);
 
-        reader.GetInt32(0).Returns(1);
-        reader.GetString(1).Returns("Name");
-        reader.GetDecimal(3).Returns(10m);
-        reader.GetBoolean(4).Returns(false);
-        reader.GetDateTime(5).Returns(DateTime.UtcNow);
+        reader.Setup(r => r.GetInt32(0)).Returns(1);
+        reader.Setup(r => r.GetString(1)).Returns("Name");
+        reader.Setup(r => r.GetDecimal(3)).Returns(10m);
+        reader.Setup(r => r.GetBoolean(4)).Returns(false);
+        reader.Setup(r => r.GetDateTime(5)).Returns(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 
         var mapper = default(SampleDtoMapper);
 
         // Act
-        var result = mapper.Map(reader);
+        var result = mapper.Map(reader.Object);
 
         // Assert
         result.Desc.Should().BeNull();

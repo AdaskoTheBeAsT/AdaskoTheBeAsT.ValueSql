@@ -94,8 +94,12 @@ public static class SqlServerTvpScriptGenerator
         sb.AppendLine("using System.Threading.Tasks;");
         sb.AppendLine("using Microsoft.Data.SqlClient;");
         sb.AppendLine();
-        sb.AppendLine($"namespace {namespaceName};");
-        sb.AppendLine();
+        if (!string.IsNullOrEmpty(namespaceName))
+        {
+            sb.AppendLine($"namespace {namespaceName};");
+            sb.AppendLine();
+        }
+
         sb.AppendLine("/// <summary>");
         sb.AppendLine($"/// Validation utilities for {className} TVP.");
         sb.AppendLine("/// </summary>");
@@ -436,9 +440,17 @@ public static class SqlServerTvpScriptGenerator
         return hexBuilder.ToString();
     }
 
+    private static string NormalizeBaseType(string propertyType)
+    {
+        var baseType = propertyType.TrimEnd('?');
+        return baseType.StartsWith("global::", StringComparison.Ordinal)
+            ? baseType.Substring(8)
+            : baseType;
+    }
+
     private static string GetSqlColumnDefinition(PropertyColumnInfo col)
     {
-        var baseType = col.PropertyType.TrimEnd('?');
+        var baseType = NormalizeBaseType(col.PropertyType);
 
         return baseType switch
         {
@@ -468,7 +480,7 @@ public static class SqlServerTvpScriptGenerator
 
     private static string GetBaseSqlType(PropertyColumnInfo col)
     {
-        var baseType = col.PropertyType.TrimEnd('?');
+        var baseType = NormalizeBaseType(col.PropertyType);
 
         return baseType switch
         {
@@ -494,7 +506,7 @@ public static class SqlServerTvpScriptGenerator
 
     private static int GetMaxLength(PropertyColumnInfo col)
     {
-        var baseType = col.PropertyType.TrimEnd('?');
+        var baseType = NormalizeBaseType(col.PropertyType);
 
         if (baseType is "string" or "System.String")
         {

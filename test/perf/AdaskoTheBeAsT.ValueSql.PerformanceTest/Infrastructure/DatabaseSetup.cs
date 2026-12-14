@@ -1,6 +1,7 @@
 using System;
-using System.Globalization;
+using System.Collections.Generic;
 using System.Threading.Tasks;
+using AdaskoTheBeAsT.ValueSql.PerformanceTest.Entities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Testcontainers.MsSql;
@@ -9,20 +10,37 @@ namespace AdaskoTheBeAsT.ValueSql.PerformanceTest.Infrastructure;
 
 public sealed class DatabaseSetup : IAsyncDisposable
 {
+    public const string ConnectionStringEnvVar = "VALUESQL_BENCH_CONNSTR";
     private const int RecordCount = 100_000;
-    private readonly MsSqlContainer _container;
+    private readonly MsSqlContainer? _container;
 
-    public DatabaseSetup()
+    public DatabaseSetup(bool allowExternalEnv = true)
     {
-        _container = new MsSqlBuilder()
-            .WithImage("mcr.microsoft.com/mssql/server:2022-latest")
+        if (allowExternalEnv)
+        {
+            var existing = Environment.GetEnvironmentVariable(ConnectionStringEnvVar);
+            if (!string.IsNullOrWhiteSpace(existing))
+            {
+                ConnectionString = existing;
+                return;
+            }
+        }
+
+        _container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-latest")
             .Build();
     }
 
     public string ConnectionString { get; private set; } = string.Empty;
 
+    public bool OwnsContainer => _container is not null;
+
     public async Task InitializeAsync()
     {
+        if (_container is null)
+        {
+            return;
+        }
+
         await _container.StartAsync().ConfigureAwait(false);
         ConnectionString = _container.GetConnectionString();
 
@@ -32,7 +50,7 @@ public sealed class DatabaseSetup : IAsyncDisposable
 
     public ValueTask DisposeAsync()
     {
-        return _container.DisposeAsync();
+        return _container is not null ? _container.DisposeAsync() : ValueTask.CompletedTask;
     }
 
     private async Task CreateSchemaAsync()
@@ -47,64 +65,51 @@ public sealed class DatabaseSetup : IAsyncDisposable
 
     private async Task SeedDataAsync()
     {
-        Console.WriteLine($"Seeding {RecordCount:N0} records...");
+        Console.WriteLine($"Seeding {RecordCount:N0} records via SqlBulkCopy + ProductTvpMapper...");
 
         await using var connection = new SqlConnection(ConnectionString);
         await connection.OpenAsync().ConfigureAwait(false);
 
-        var categories = new[] { "Electronics", "Clothing", "Food", "Books", "Sports", "Home", "Garden", "Toys", "Health", "Beauty" };
-        var random = new Random(42);
-        var batchSize = 1000;
-
-        for (var batch = 0; batch < RecordCount / batchSize; batch++)
+        var categories = new[]
         {
-            var transaction = (SqlTransaction)await connection.BeginTransactionAsync().ConfigureAwait(false);
-            try
+            "Electronics", "Clothing", "Food", "Books", "Sports",
+            "Home", "Garden", "Toys", "Health", "Beauty",
+        };
+        var random = new Random(42);
+        var now = DateTime.UtcNow;
+        var items = new List<Product>(RecordCount);
+
+        for (var i = 0; i < RecordCount; i++)
+        {
+            var category = categories[random.Next(categories.Length)];
+            var hasDescription = random.Next(10) > 2;
+            var hasModifiedAt = random.Next(10) > 5;
+
+            items.Add(new Product
             {
-                using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-
-                var sql = new System.Text.StringBuilder();
-                sql.AppendLine("INSERT INTO Products (Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId) VALUES");
-
-                for (var i = 0; i < batchSize; i++)
-                {
-                    var recordNum = (batch * batchSize) + i;
-                    var category = categories[random.Next(categories.Length)];
-                    var hasDescription = random.Next(10) > 2;
-                    var hasModifiedAt = random.Next(10) > 5;
-
-                    if (i > 0)
-                    {
-                        sql.Append(',');
-                    }
-
-                    var desc = hasDescription ? $"'Description for product {recordNum}'" : "NULL";
-                    var price = Math.Round((decimal)(random.NextDouble() * 1000), 2).ToString(CultureInfo.InvariantCulture);
-                    var qty = random.Next(0, 10000);
-                    var active = random.Next(10) > 1 ? 1 : 0;
-                    var createdAt = DateTime.UtcNow.AddDays(-random.Next(0, 365)).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-                    var modAt = hasModifiedAt ? $"'{DateTime.UtcNow.AddDays(-random.Next(0, 30)).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}'" : "NULL";
-                    var extId = Guid.NewGuid();
-
-                    sql.AppendLine(CultureInfo.InvariantCulture, $"('Product {recordNum}', {desc}, {price}, {qty}, '{category}', {active}, '{createdAt}', {modAt}, '{extId}')");
-                }
-
-                command.CommandText = sql.ToString();
-                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-                await transaction.CommitAsync().ConfigureAwait(false);
-            }
-            finally
-            {
-                await transaction.DisposeAsync().ConfigureAwait(false);
-            }
-
-            if ((batch + 1) % 10 == 0)
-            {
-                Console.WriteLine($"  Inserted {(batch + 1) * batchSize:N0} records...");
-            }
+                Id = i + 1,
+                Name = $"Product {i}",
+                Description = hasDescription ? $"Description for product {i}" : null,
+                Price = Math.Round((decimal)(random.NextDouble() * 1000), 2),
+                Quantity = random.Next(0, 10000),
+                Category = category,
+                IsActive = random.Next(10) > 1,
+                CreatedAt = now.AddDays(-random.Next(0, 365)),
+                ModifiedAt = hasModifiedAt ? now.AddDays(-random.Next(0, 30)) : null,
+                ExternalId = Guid.NewGuid(),
+            });
         }
 
+        var tvpMapper = default(ProductTvpMapper);
+        using var dataReader = tvpMapper.ToDataReader(items);
+        using var bulkCopy = new SqlBulkCopy(connection, SqlBulkCopyOptions.KeepIdentity, null)
+        {
+            DestinationTableName = "dbo.Products",
+            BatchSize = 10_000,
+            BulkCopyTimeout = 120,
+        };
+
+        await bulkCopy.WriteToServerAsync(dataReader).ConfigureAwait(false);
         Console.WriteLine($"Seeding complete. Total records: {RecordCount:N0}");
     }
 }

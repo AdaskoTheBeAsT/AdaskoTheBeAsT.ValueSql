@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
 using AdaskoTheBeAsT.ValueSql.PerformanceTest.Entities;
@@ -16,40 +17,46 @@ namespace AdaskoTheBeAsT.ValueSql.PerformanceTest.Benchmarks;
 [RankColumn]
 public class QueryBenchmarks
 {
+    private const CommandBehavior FastBehavior = CommandBehavior.SequentialAccess | CommandBehavior.SingleResult;
+    private const CommandBehavior SingleRowBehavior = CommandBehavior.SequentialAccess | CommandBehavior.SingleResult | CommandBehavior.SingleRow;
+
+    private DatabaseSetup? _setup;
     private string _connectionString = null!;
     private DbContextOptions<ProductDbContext> _dbContextOptions = null!;
 
     [GlobalSetup]
     public async Task SetupAsync()
     {
-        var setup = new DatabaseSetup();
-        await setup.InitializeAsync().ConfigureAwait(false);
-        _connectionString = setup.ConnectionString;
+        _setup = new DatabaseSetup();
+        await _setup.InitializeAsync().ConfigureAwait(false);
+        _connectionString = _setup.ConnectionString;
 
         _dbContextOptions = new DbContextOptionsBuilder<ProductDbContext>()
             .UseSqlServer(_connectionString)
             .Options;
     }
 
+    [GlobalCleanup]
+    public async Task CleanupAsync()
+    {
+        if (_setup is not null)
+        {
+            await _setup.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
     [Benchmark(Description = "ValueSql - Select All (1000 rows)")]
-    public async Task<List<Product>> ValueSql_SelectTop1000Async()
+    public async ValueTask<List<Product>> ValueSql_SelectTop1000Async()
     {
         await using var connection = new SqlConnection(_connectionString);
         await connection.OpenAsync().ConfigureAwait(false);
 
-        var mapper = new ProductMapper();
-        var products = new List<Product>(1000);
-
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT TOP 1000 Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products";
 
-        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-        while (await reader.ReadAsync().ConfigureAwait(false))
-        {
-            products.Add(mapper.Map(reader));
-        }
-
-        return products;
+        await using var reader = await command.ExecuteReaderAsync(FastBehavior).ConfigureAwait(false);
+        var mapper = default(ProductMapper);
+        return await mapper.ReadAllAsync(reader, 1000).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "Dapper - Select All (1000 rows)")]
@@ -73,25 +80,18 @@ public class QueryBenchmarks
     }
 
     [Benchmark(Description = "ValueSql - Select by Category")]
-    public async Task<List<Product>> ValueSql_SelectByCategoryAsync()
+    public async ValueTask<List<ProductDedup>> ValueSql_SelectByCategoryAsync()
     {
         await using var connection = new SqlConnection(_connectionString);
         await connection.OpenAsync().ConfigureAwait(false);
 
-        var mapper = new ProductMapper();
-        var products = new List<Product>();
-
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products WHERE Category = @Category";
-        command.Parameters.AddWithValue("@Category", "Electronics");
+        command.Parameters.Add("@Category", SqlDbType.NVarChar, 100).Value = "Electronics";
 
-        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-        while (await reader.ReadAsync().ConfigureAwait(false))
-        {
-            products.Add(mapper.Map(reader));
-        }
-
-        return products;
+        await using var reader = await command.ExecuteReaderAsync(FastBehavior).ConfigureAwait(false);
+        var mapper = default(ProductDedupMapper);
+        return await mapper.ReadAllAsync(reader, 10000).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "Dapper - Select by Category")]
@@ -116,21 +116,20 @@ public class QueryBenchmarks
     }
 
     [Benchmark(Description = "ValueSql - Single Row by Id")]
-    public async Task<Product?> ValueSql_SingleByIdAsync()
+    public async ValueTask<Product?> ValueSql_SingleByIdAsync()
     {
         await using var connection = new SqlConnection(_connectionString);
         await connection.OpenAsync().ConfigureAwait(false);
 
-        var mapper = new ProductMapper();
-
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT TOP 1 Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products WHERE Id = @Id";
-        command.Parameters.AddWithValue("@Id", 50000);
+        command.Parameters.Add("@Id", SqlDbType.Int).Value = 50000;
 
-        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
+        await using var reader = await command.ExecuteReaderAsync(SingleRowBehavior).ConfigureAwait(false);
         if (await reader.ReadAsync().ConfigureAwait(false))
         {
-            return mapper.Map(reader);
+            var mapper = default(ProductMapper);
+            return mapper.MapFast(reader);
         }
 
         return null;
