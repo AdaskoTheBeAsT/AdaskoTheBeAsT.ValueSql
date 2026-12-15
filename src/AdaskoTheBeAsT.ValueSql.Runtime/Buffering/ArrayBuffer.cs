@@ -1,13 +1,16 @@
+#pragma warning disable CC0001 // Use var - nint requires explicit type
+
 using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace AdaskoTheBeAsT.ValueSql.Runtime.Buffering;
 
 /// <summary>
-/// High-performance array buffer using ArrayPool for contiguous memory.
-/// Better than List when final result needs to be a contiguous array.
+/// High-performance reusable array buffer backed by <see cref="ArrayPool{T}.Shared"/>.
+/// Supports zero-GC repeated query materialization via <see cref="Reset"/>.
 /// </summary>
 /// <typeparam name="T">The element type.</typeparam>
 public sealed class ArrayBuffer<T> : IDisposable
@@ -17,11 +20,18 @@ public sealed class ArrayBuffer<T> : IDisposable
     private bool _disposed;
 
     /// <summary>
-    /// Creates a new array buffer with the specified initial capacity.
+    /// Initializes a new instance of the <see cref="ArrayBuffer{T}"/> class with the specified initial capacity.
     /// </summary>
     public ArrayBuffer(int initialCapacity = 256)
     {
-        _buffer = ArrayPool<T>.Shared.Rent(initialCapacity);
+        if (initialCapacity < 0)
+        {
+            ThrowHelpers.ThrowArgumentOutOfRange(nameof(initialCapacity), "Initial capacity must be non-negative.");
+        }
+
+        _buffer = initialCapacity == 0
+            ? []
+            : ArrayPool<T>.Shared.Rent(initialCapacity);
         _count = 0;
     }
 
@@ -44,7 +54,7 @@ public sealed class ArrayBuffer<T> : IDisposable
     }
 
     /// <summary>
-    /// Gets a span of the written data.
+    /// Gets a read-only span of the written data.
     /// </summary>
     public ReadOnlySpan<T> WrittenSpan
     {
@@ -53,7 +63,7 @@ public sealed class ArrayBuffer<T> : IDisposable
     }
 
     /// <summary>
-    /// Gets a memory of the written data.
+    /// Gets a read-only memory slice of the written data.
     /// </summary>
     public ReadOnlyMemory<T> WrittenMemory
     {
@@ -67,12 +77,15 @@ public sealed class ArrayBuffer<T> : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Add(T item)
     {
-        if (_count >= _buffer.Length)
+        var buffer = _buffer;
+        var count = _count;
+        if ((uint)count >= (uint)buffer.Length)
         {
-            Grow();
+            buffer = Grow();
         }
 
-        _buffer[_count++] = item;
+        Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(buffer), (nint)(uint)count) = item;
+        _count = count + 1;
     }
 
     /// <summary>
@@ -87,6 +100,32 @@ public sealed class ArrayBuffer<T> : IDisposable
     }
 
     /// <summary>
+    /// Returns a writable span of at least <paramref name="sizeHint"/> elements starting at the current write position.
+    /// Call <see cref="Advance"/> after writing.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Span<T> GetSpan(int sizeHint = 0)
+    {
+        var required = sizeHint > 0 ? sizeHint : 1;
+        EnsureCapacity(_count + required);
+        return _buffer.AsSpan(_count);
+    }
+
+    /// <summary>
+    /// Advances the written element count after writing into a span obtained from <see cref="GetSpan"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Advance(int count)
+    {
+        if (count < 0 || _count + count > _buffer.Length)
+        {
+            ThrowHelpers.ThrowArgumentOutOfRange(nameof(count));
+        }
+
+        _count += count;
+    }
+
+    /// <summary>
     /// Converts to an array. Creates a new array with exact size.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -94,7 +133,7 @@ public sealed class ArrayBuffer<T> : IDisposable
     {
         if (_count == 0)
         {
-            return Array.Empty<T>();
+            return [];
         }
 
         var result = new T[_count];
@@ -109,10 +148,10 @@ public sealed class ArrayBuffer<T> : IDisposable
     public List<T> ToList()
     {
         var list = new List<T>(_count);
-        var span = WrittenSpan;
-        foreach (var item in span)
+        if (_count > 0)
         {
-            list.Add(item);
+            CollectionsMarshal.SetCount(list, _count);
+            WrittenSpan.CopyTo(CollectionsMarshal.AsSpan(list));
         }
 
         return list;
@@ -129,11 +168,17 @@ public sealed class ArrayBuffer<T> : IDisposable
     }
 
     /// <summary>
-    /// Resets the buffer for reuse without returning to pool.
+    /// Resets the buffer for reuse without returning the backing array to the pool.
+    /// Clears written slots when <typeparamref name="T"/> is or contains references so GC can reclaim them.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Reset()
     {
+        if (_count > 0 && RuntimeHelpers.IsReferenceOrContainsReferences<T>())
+        {
+            Array.Clear(_buffer, 0, _count);
+        }
+
         _count = 0;
     }
 
@@ -154,25 +199,41 @@ public sealed class ArrayBuffer<T> : IDisposable
     {
         if (!_disposed)
         {
-            ArrayPool<T>.Shared.Return(_buffer, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<T>());
-            _buffer = null!;
+            var buffer = _buffer;
+            _buffer = [];
+            _count = 0;
             _disposed = true;
+
+            if (buffer.Length > 0)
+            {
+                ArrayPool<T>.Shared.Return(buffer, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<T>());
+            }
         }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void Grow()
+    private T[] Grow()
     {
-        GrowTo(_buffer.Length * 2);
+        var nextCapacity = _buffer.Length == 0 ? 16 : _buffer.Length * 2;
+        return GrowTo(nextCapacity);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void GrowTo(int minCapacity)
+    private T[] GrowTo(int minCapacity)
     {
-        var newCapacity = Math.Max(minCapacity, _buffer.Length * 2);
+        var newCapacity = Math.Max(minCapacity, _buffer.Length == 0 ? 16 : _buffer.Length * 2);
         var newBuffer = ArrayPool<T>.Shared.Rent(newCapacity);
-        Array.Copy(_buffer, newBuffer, _count);
-        ArrayPool<T>.Shared.Return(_buffer, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<T>());
+        if (_count > 0)
+        {
+            Array.Copy(_buffer, newBuffer, _count);
+        }
+
+        if (_buffer.Length > 0)
+        {
+            ArrayPool<T>.Shared.Return(_buffer, clearArray: RuntimeHelpers.IsReferenceOrContainsReferences<T>());
+        }
+
         _buffer = newBuffer;
+        return newBuffer;
     }
 }

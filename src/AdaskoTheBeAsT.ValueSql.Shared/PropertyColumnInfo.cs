@@ -1,6 +1,6 @@
 namespace AdaskoTheBeAsT.ValueSql.SourceGenerator;
 
-public sealed class PropertyColumnInfo
+public sealed record PropertyColumnInfo
 {
     public PropertyColumnInfo(
         string propertyName,
@@ -12,7 +12,11 @@ public sealed class PropertyColumnInfo
         byte precision = 18,
         byte scale = 4,
         string? sqlType = null,
-        byte dateTimePrecision = 7)
+        byte dateTimePrecision = 7,
+        bool isEnum = false,
+        string? enumUnderlyingType = null,
+        bool deduplicate = false,
+        bool isConstructorParameter = false)
     {
         PropertyName = propertyName;
         PropertyType = propertyType;
@@ -24,6 +28,10 @@ public sealed class PropertyColumnInfo
         Scale = scale;
         SqlType = sqlType;
         DateTimePrecision = dateTimePrecision;
+        IsEnum = isEnum;
+        EnumUnderlyingType = enumUnderlyingType;
+        Deduplicate = deduplicate;
+        IsConstructorParameter = isConstructorParameter;
     }
 
     public string PropertyName { get; }
@@ -60,4 +68,26 @@ public sealed class PropertyColumnInfo
     /// Gets the precision for datetime2, datetimeoffset, time columns (0-7).
     /// </summary>
     public byte DateTimePrecision { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the property type (or the underlying type of a nullable) is an enum.
+    /// </summary>
+    public bool IsEnum { get; }
+
+    /// <summary>
+    /// Gets the enum underlying type display name (e.g. "int") when <see cref="IsEnum"/> is true.
+    /// </summary>
+    public string? EnumUnderlyingType { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether repeated string values for this column should be deduplicated
+    /// via <c>ValueSqlStringCache</c>.
+    /// </summary>
+    public bool Deduplicate { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether this property is passed via the target type's positional constructor
+    /// rather than an object initializer assignment.
+    /// </summary>
+    public bool IsConstructorParameter { get; }
 }

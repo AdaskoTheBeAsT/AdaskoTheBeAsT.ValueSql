@@ -1,31 +1,67 @@
 using System;
 using System.Linq;
 using AdaskoTheBeAsT.ValueSql.PerformanceTest.Benchmarks;
+using AdaskoTheBeAsT.ValueSql.PerformanceTest.Infrastructure;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Running;
 
-if (args.Contains("--quick", StringComparer.OrdinalIgnoreCase))
+// Pin to P-cores (cores 0-15 = 0xFFFF) on hybrid Intel CPUs for reproducible measurements.
+var pCoreAffinity = new IntPtr(0xFFFF);
+
+var isMicro = args.Contains("--micro", StringComparer.OrdinalIgnoreCase);
+var isQuick = args.Contains("--quick", StringComparer.OrdinalIgnoreCase);
+var isLarge = args.Contains("--large", StringComparer.OrdinalIgnoreCase);
+var bdnArgs = args.Where(static a =>
+    !string.Equals(a, "--micro", StringComparison.OrdinalIgnoreCase) &&
+    !string.Equals(a, "--quick", StringComparison.OrdinalIgnoreCase) &&
+    !string.Equals(a, "--large", StringComparison.OrdinalIgnoreCase)).ToArray();
+
+if (isMicro)
 {
-    var quickConfig = ManualConfig.Create(DefaultConfig.Instance)
+    var microConfig = ManualConfig.Create(DefaultConfig.Instance)
         .AddJob(Job.ShortRun
-            .WithWarmupCount(1)
-            .WithIterationCount(3)
-            .WithInvocationCount(16))
+            .WithWarmupCount(3)
+            .WithIterationCount(8)
+            .WithAffinity(pCoreAffinity))
         .WithOptions(ConfigOptions.JoinSummary);
 
-    BenchmarkRunner.Run<QuickBenchmarks>(quickConfig);
+    BenchmarkRunner.Run<RuntimeMicroBenchmarks>(microConfig, bdnArgs);
+    return;
+}
+
+await using var sharedDb = new DatabaseSetup(allowExternalEnv: true);
+if (sharedDb.OwnsContainer)
+{
+    Console.WriteLine("Starting shared SQL Server 2025 container for BenchmarkDotNet run...");
+    await sharedDb.InitializeAsync().ConfigureAwait(false);
+    Environment.SetEnvironmentVariable(DatabaseSetup.ConnectionStringEnvVar, sharedDb.ConnectionString);
+}
+
+var job = Job.ShortRun
+    .WithWarmupCount(3)
+    .WithIterationCount(8)
+    .WithAffinity(pCoreAffinity);
+
+var config = ManualConfig.Create(DefaultConfig.Instance)
+    .AddJob(job)
+    .WithOptions(ConfigOptions.JoinSummary);
+
+if (isQuick)
+{
+    BenchmarkRunner.Run<QuickBenchmarks>(config, bdnArgs);
+}
+else if (isLarge)
+{
+    BenchmarkRunner.Run<LargeDatasetBenchmarks>(config, bdnArgs);
 }
 else
 {
-    var config = DefaultConfig.Instance
-        .WithOptions(ConfigOptions.JoinSummary);
-
     BenchmarkRunner.Run(
         [
             typeof(QueryBenchmarks),
             typeof(LargeDatasetBenchmarks),
         ],
         config,
-        args);
+        bdnArgs);
 }

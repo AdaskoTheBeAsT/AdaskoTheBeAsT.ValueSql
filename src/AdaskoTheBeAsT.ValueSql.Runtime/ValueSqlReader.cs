@@ -1,28 +1,26 @@
 #pragma warning disable CC0001 // Use var - nint requires explicit type
 
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Data;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using AdaskoTheBeAsT.ValueSql.Runtime.Buffering;
 using Microsoft.Data.SqlClient;
 
 namespace AdaskoTheBeAsT.ValueSql.Runtime;
 
 /// <summary>
-/// High-performance data reader utilities optimized for .NET 10.
-/// Inspired by Ben Adams' Kestrel optimizations.
+/// High-performance data reader utilities optimized for .NET 10 and .NET 11.
 /// </summary>
 public static class ValueSqlReader
 {
+    private const int DefaultEstimatedCount = 16;
+
     /// <summary>
-    /// Executes a query and reads all rows into a list.
+    /// Executes a query asynchronously and reads all rows into a list.
     /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [SkipLocalsInit]
     public static async ValueTask<List<T>> QueryAsync<T, TMapper>(
         SqlConnection connection,
         string sql,
@@ -43,22 +41,41 @@ public static class ValueSqlReader
 
         await using var reader = await command.ExecuteReaderAsync(options.ToCommandBehavior(), cancellationToken).ConfigureAwait(false);
 
-        var estimatedCount = options.EstimatedRowCount > 0 ? options.EstimatedRowCount : 1000;
-        var list = new List<T>(estimatedCount);
-
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            list.Add(mapper.MapFast(reader));
-        }
-
-        return list;
+        var estimatedCount = options.EstimatedRowCount > 0 ? options.EstimatedRowCount : DefaultEstimatedCount;
+        return await ReadAllAsync<T, TMapper>(reader, mapper, estimatedCount, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Executes a query and returns the first row or default.
+    /// Executes a query synchronously and reads all rows into a list.
     /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     [SkipLocalsInit]
+    public static List<T> QuerySync<T, TMapper>(
+        SqlConnection connection,
+        string sql,
+        TMapper mapper,
+        ValueSqlOptions? options = null)
+        where TMapper : struct, IValueSqlMapperFast<T>
+    {
+        options ??= ValueSqlOptions.Default;
+
+        if (connection.State != ConnectionState.Open)
+        {
+            connection.Open();
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        using var reader = command.ExecuteReader(options.ToCommandBehavior());
+
+        var estimatedCount = options.EstimatedRowCount > 0 ? options.EstimatedRowCount : DefaultEstimatedCount;
+        return ReadAllSync<T, TMapper>(reader, mapper, estimatedCount);
+    }
+
+    /// <summary>
+    /// Executes a query and returns the first row or <c>null</c>.
+    /// </summary>
     public static async ValueTask<T?> QueryFirstOrDefaultAsync<T, TMapper>(
         SqlConnection connection,
         string sql,
@@ -75,9 +92,8 @@ public static class ValueSqlReader
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
 
-        // Optimized for single row - no SequentialAccess (overhead for small rows)
         await using var reader = await command.ExecuteReaderAsync(
-            CommandBehavior.SingleResult | CommandBehavior.SingleRow,
+            CommandBehavior.SequentialAccess | CommandBehavior.SingleResult | CommandBehavior.SingleRow,
             cancellationToken).ConfigureAwait(false);
 
         if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -89,7 +105,7 @@ public static class ValueSqlReader
     }
 
     /// <summary>
-    /// Synchronous query execution - fastest for single rows.
+    /// Synchronous query execution returning the first row or <c>null</c>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SkipLocalsInit]
@@ -108,8 +124,8 @@ public static class ValueSqlReader
         using var command = connection.CreateCommand();
         command.CommandText = sql;
 
-        // Sync path - no async state machine overhead
-        using var reader = command.ExecuteReader(CommandBehavior.SingleResult | CommandBehavior.SingleRow);
+        using var reader = command.ExecuteReader(
+            CommandBehavior.SequentialAccess | CommandBehavior.SingleResult | CommandBehavior.SingleRow);
 
         if (reader.Read())
         {
@@ -120,205 +136,123 @@ public static class ValueSqlReader
     }
 
     /// <summary>
-    /// Reads all rows into a list with pre-allocated capacity.
-    /// Optimized for small to medium result sets.
+    /// Reads all rows asynchronously into a list in a single pass with no intermediate buffer copy.
     /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [SkipLocalsInit]
-    public static async ValueTask<List<T>> ReadAllAsync<T, TMapper>(
+    public static ValueTask<List<T>> ReadAllAsync<T, TMapper>(
         SqlDataReader reader,
         TMapper mapper,
-        int estimatedCount = 1000,
+        int estimatedCount = DefaultEstimatedCount,
         CancellationToken cancellationToken = default)
         where TMapper : struct, IValueSqlMapperFast<T>
     {
-        // For small counts, use direct approach without extra allocations
-        if (estimatedCount <= 32)
-        {
-            var list = new List<T>(estimatedCount);
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                list.Add(mapper.MapFast(reader));
-            }
-
-            return list;
-        }
-
-        // For larger counts, use CollectionsMarshal optimization
-        var buffer = ArrayPool<T>.Shared.Rent(estimatedCount);
-        var count = 0;
-
-        try
-        {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                if (count >= buffer.Length)
-                {
-                    var newBuffer = ArrayPool<T>.Shared.Rent(buffer.Length * 2);
-                    Array.Copy(buffer, newBuffer, count);
-                    ArrayPool<T>.Shared.Return(buffer, clearArray: false);
-                    buffer = newBuffer;
-                }
-
-                buffer[count++] = mapper.MapFast(reader);
-            }
-
-            var result = new List<T>(count);
-            if (count > 0)
-            {
-                CollectionsMarshal.SetCount(result, count);
-                buffer.AsSpan(0, count).CopyTo(CollectionsMarshal.AsSpan(result));
-            }
-
-            return result;
-        }
-        finally
-        {
-            ArrayPool<T>.Shared.Return(buffer, clearArray: false);
-        }
+        return ValueSqlBulkReader.ReadAllBufferedAsync<T, TMapper>(reader, mapper, estimatedCount, cancellationToken);
     }
 
     /// <summary>
-    /// Reads all rows into a rented array for zero-allocation scenarios.
-    /// Caller must return the array to ArrayPool.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [SkipLocalsInit]
-    public static async ValueTask<(T[] Array, int Count)> ReadAllToArrayAsync<T, TMapper>(
-        SqlDataReader reader,
-        TMapper mapper,
-        int estimatedCount = 1000,
-        CancellationToken cancellationToken = default)
-        where TMapper : struct, IValueSqlMapperFast<T>
-    {
-        var array = ArrayPool<T>.Shared.Rent(estimatedCount);
-        var count = 0;
-
-        try
-        {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                if (count >= array.Length)
-                {
-                    var newArray = ArrayPool<T>.Shared.Rent(array.Length * 2);
-                    Array.Copy(array, newArray, count);
-                    ArrayPool<T>.Shared.Return(array);
-                    array = newArray;
-                }
-
-                array[count++] = mapper.MapFast(reader);
-            }
-
-            return (array, count);
-        }
-        catch
-        {
-            ArrayPool<T>.Shared.Return(array);
-            throw;
-        }
-    }
-
-    /// <summary>
-    /// Synchronous high-performance bulk read with CollectionsMarshal optimization.
-    /// Often faster than async for small to medium result sets.
-    /// Uses nint and Unsafe.Add for maximum performance.
+    /// Reads all rows synchronously into a list in a single pass using direct <c>CollectionsMarshal</c> writes.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SkipLocalsInit]
     public static List<T> ReadAllSync<T, TMapper>(
         SqlDataReader reader,
         TMapper mapper,
-        int estimatedCount = 1000)
+        int estimatedCount = DefaultEstimatedCount)
         where TMapper : struct, IValueSqlMapperFast<T>
     {
-        // For small counts, skip buffering overhead
-        if (estimatedCount <= 32)
-        {
-            var list = new List<T>(estimatedCount);
-            while (reader.Read())
-            {
-                list.Add(mapper.MapFast(reader));
-            }
-
-            return list;
-        }
-
-        // For larger counts, use nint + Unsafe.Add for direct buffer access
-        var buffer = ArrayPool<T>.Shared.Rent(estimatedCount);
-        nint count = 0;
-        nint bufferLen = buffer.Length;
-
-        try
-        {
-            ref T bufferRef = ref MemoryMarshal.GetArrayDataReference(buffer);
-
-            while (reader.Read())
-            {
-                if (count >= bufferLen)
-                {
-                    var newBuffer = ArrayPool<T>.Shared.Rent((int)bufferLen * 2);
-                    Array.Copy(buffer, newBuffer, (int)count);
-                    ArrayPool<T>.Shared.Return(buffer, clearArray: false);
-                    buffer = newBuffer;
-                    bufferRef = ref MemoryMarshal.GetArrayDataReference(buffer);
-                    bufferLen = buffer.Length;
-                }
-
-                Unsafe.Add(ref bufferRef, count++) = mapper.MapFast(reader);
-            }
-
-            var result = new List<T>((int)count);
-            if (count > 0)
-            {
-                CollectionsMarshal.SetCount(result, (int)count);
-                buffer.AsSpan(0, (int)count).CopyTo(CollectionsMarshal.AsSpan(result));
-            }
-
-            return result;
-        }
-        finally
-        {
-            ArrayPool<T>.Shared.Return(buffer, clearArray: false);
-        }
+        return ValueSqlBulkReader.ReadAllBufferedSync<T, TMapper>(reader, mapper, estimatedCount);
     }
 
     /// <summary>
-    /// Returns a rented array to the pool.
+    /// Returns a zero-allocation stack-only enumerable for iterating mapped rows synchronously.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void ReturnArray<T>(T[] array)
+    public static ValueSqlRowEnumerable<T, TMapper> EnumerateSync<T, TMapper>(
+        SqlDataReader reader,
+        TMapper mapper)
+        where TMapper : struct, IValueSqlMapperFast<T>
     {
-        ArrayPool<T>.Shared.Return(array);
+        return new ValueSqlRowEnumerable<T, TMapper>(reader, mapper);
     }
 
     /// <summary>
-    /// Executes a paged query with total count using NextResult pattern.
-    /// Single round-trip, 20-40% faster than parallel queries.
-    /// SQL should contain two result sets: data query first, then COUNT(*).
+    /// Reads up to <paramref name="destination"/>.Length rows synchronously into a caller-supplied span
+    /// with zero collection allocations.
     /// </summary>
-    /// <example>
-    /// <code>
-    /// var sql = @"
-    ///     SELECT * FROM Products WHERE CategoryId = @catId
-    ///     ORDER BY Id OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY;
-    ///     SELECT COUNT(*) FROM Products WHERE CategoryId = @catId;";
-    /// var result = await ValueSqlReader.QueryPagedAsync&lt;Product, ProductMapper&gt;(
-    ///     connection, sql, mapper, cmd => {
-    ///         cmd.Parameters.AddWithValue("@catId", categoryId);
-    ///         cmd.Parameters.AddWithValue("@skip", skip);
-    ///         cmd.Parameters.AddWithValue("@take", take);
-    ///     }, take);
-    /// </code>
-    /// </example>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [SkipLocalsInit]
-    public static async ValueTask<PagedResult<T>> QueryPagedAsync<T, TMapper>(
+    public static int ReadIntoSync<T, TMapper>(
+        SqlDataReader reader,
+        TMapper mapper,
+        Span<T> destination)
+        where TMapper : struct, IValueSqlMapperFast<T>
+    {
+        return ValueSqlBulkReader.ReadIntoSync(reader, mapper, destination);
+    }
+
+    /// <summary>
+    /// Reads up to <paramref name="destination"/>.Length rows asynchronously into a caller-supplied memory buffer
+    /// with zero collection allocations.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ValueTask<int> ReadIntoAsync<T, TMapper>(
+        SqlDataReader reader,
+        TMapper mapper,
+        Memory<T> destination,
+        CancellationToken cancellationToken = default)
+        where TMapper : struct, IValueSqlMapperFast<T>
+    {
+        return ValueSqlBulkReader.ReadIntoAsync(reader, mapper, destination, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads all remaining rows synchronously into a reusable <see cref="ArrayBuffer{T}"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int ReadIntoBufferSync<T, TMapper>(
+        SqlDataReader reader,
+        TMapper mapper,
+        ArrayBuffer<T> buffer)
+        where TMapper : struct, IValueSqlMapperFast<T>
+    {
+        return ValueSqlBulkReader.ReadIntoBufferSync(reader, mapper, buffer);
+    }
+
+    /// <summary>
+    /// Reads all remaining rows asynchronously into a reusable <see cref="ArrayBuffer{T}"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ValueTask<int> ReadIntoBufferAsync<T, TMapper>(
+        SqlDataReader reader,
+        TMapper mapper,
+        ArrayBuffer<T> buffer,
+        CancellationToken cancellationToken = default)
+        where TMapper : struct, IValueSqlMapperFast<T>
+    {
+        return ValueSqlBulkReader.ReadIntoBufferAsync(reader, mapper, buffer, cancellationToken);
+    }
+
+    /// <summary>
+    /// Iterates all rows synchronously, passing each mapped row to a zero-allocation struct visitor.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int ForEachSync<T, TMapper, TVisitor>(
+        SqlDataReader reader,
+        TMapper mapper,
+        ref TVisitor visitor)
+        where TMapper : struct, IValueSqlMapperFast<T>
+        where TVisitor : struct, IValueSqlRowVisitor<T>
+    {
+        return ValueSqlBulkReader.ForEachSync<T, TMapper, TVisitor>(reader, mapper, ref visitor);
+    }
+
+    /// <summary>
+    /// Executes a query and returns the first row, or <c>null</c>, for value-type (struct/record struct) entities.
+    /// </summary>
+    public static async ValueTask<T?> QueryFirstOrDefaultStructAsync<T, TMapper>(
         SqlConnection connection,
         string sql,
         TMapper mapper,
-        Action<SqlCommand>? configureCommand = null,
-        int estimatedPageSize = 50,
         CancellationToken cancellationToken = default)
+        where T : struct
         where TMapper : struct, IValueSqlMapperFast<T>
     {
         if (connection.State != ConnectionState.Open)
@@ -328,31 +262,79 @@ public static class ValueSqlReader
 
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
-        configureCommand?.Invoke(command);
 
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await using var reader = await command.ExecuteReaderAsync(
+            CommandBehavior.SequentialAccess | CommandBehavior.SingleResult | CommandBehavior.SingleRow,
+            cancellationToken).ConfigureAwait(false);
 
-        // Read data (first result set)
-        var items = await ReadAllAsync<T, TMapper>(reader, mapper, estimatedPageSize, cancellationToken)
-            .ConfigureAwait(false);
-
-        // Move to count result set
-        var totalCount = 0;
-        if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
-            await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            totalCount = reader.GetInt32(0);
+            return mapper.MapFast(reader);
         }
 
-        return new PagedResult<T>(items, totalCount);
+        return null;
     }
 
     /// <summary>
-    /// Executes a paged query with parameters using NextResult pattern.
-    /// Convenience overload with typed parameters.
+    /// Synchronous first-row query, or <c>null</c>, for value-type (struct/record struct) entities.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SkipLocalsInit]
+    public static T? QueryFirstOrDefaultStructSync<T, TMapper>(
+        SqlConnection connection,
+        string sql,
+        TMapper mapper)
+        where T : struct
+        where TMapper : struct, IValueSqlMapperFast<T>
+    {
+        if (connection.State != ConnectionState.Open)
+        {
+            connection.Open();
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        using var reader = command.ExecuteReader(
+            CommandBehavior.SequentialAccess | CommandBehavior.SingleResult | CommandBehavior.SingleRow);
+
+        if (reader.Read())
+        {
+            return mapper.MapFast(reader);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Executes a paged query with total count using the <c>NextResult</c> pattern in a single round-trip.
+    /// SQL should contain two result sets: data query first, then <c>COUNT(*)</c>.
+    /// </summary>
+    public static ValueTask<PagedResult<T>> QueryPagedAsync<T, TMapper>(
+        SqlConnection connection,
+        string sql,
+        TMapper mapper,
+        Action<SqlCommand>? configureCommand = null,
+        int estimatedPageSize = 50,
+        CancellationToken cancellationToken = default)
+        where TMapper : struct, IValueSqlMapperFast<T>
+    {
+        return QueryPagedCoreAsync<T, TMapper>(
+            connection,
+            sql,
+            mapper,
+            addPagingParameters: false,
+            skip: 0,
+            take: 0,
+            configureCommand,
+            estimatedPageSize,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Executes a paged query with typed <c>@skip</c> and <c>@take</c> parameters without closure allocation.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ValueTask<PagedResult<T>> QueryPagedAsync<T, TMapper>(
         SqlConnection connection,
         string sql,
@@ -363,23 +345,20 @@ public static class ValueSqlReader
         CancellationToken cancellationToken = default)
         where TMapper : struct, IValueSqlMapperFast<T>
     {
-        return QueryPagedAsync<T, TMapper>(
+        return QueryPagedCoreAsync<T, TMapper>(
             connection,
             sql,
             mapper,
-            cmd =>
-            {
-                cmd.Parameters.AddWithValue("@skip", skip);
-                cmd.Parameters.AddWithValue("@take", take);
-                configureCommand?.Invoke(cmd);
-            },
+            addPagingParameters: true,
+            skip,
+            take,
+            configureCommand,
             take,
             cancellationToken);
     }
 
     /// <summary>
-    /// Synchronous paged query with total count using NextResult pattern.
-    /// Often faster than async for small to medium page sizes.
+    /// Synchronous paged query with total count using the <c>NextResult</c> pattern.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SkipLocalsInit]
@@ -391,32 +370,19 @@ public static class ValueSqlReader
         int estimatedPageSize = 50)
         where TMapper : struct, IValueSqlMapperFast<T>
     {
-        if (connection.State != ConnectionState.Open)
-        {
-            connection.Open();
-        }
-
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        configureCommand?.Invoke(command);
-
-        using var reader = command.ExecuteReader();
-
-        // Read data (first result set)
-        var items = ReadAllSync<T, TMapper>(reader, mapper, estimatedPageSize);
-
-        // Move to count result set
-        var totalCount = 0;
-        if (reader.NextResult() && reader.Read())
-        {
-            totalCount = reader.GetInt32(0);
-        }
-
-        return new PagedResult<T>(items, totalCount);
+        return QueryPagedCoreSync<T, TMapper>(
+            connection,
+            sql,
+            mapper,
+            addPagingParameters: false,
+            skip: 0,
+            take: 0,
+            configureCommand,
+            estimatedPageSize);
     }
 
     /// <summary>
-    /// Synchronous paged query with typed skip/take parameters.
+    /// Synchronous paged query with typed <c>@skip</c> and <c>@take</c> parameters without closure allocation.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SkipLocalsInit]
@@ -429,16 +395,106 @@ public static class ValueSqlReader
         Action<SqlCommand>? configureCommand = null)
         where TMapper : struct, IValueSqlMapperFast<T>
     {
-        return QueryPagedSync<T, TMapper>(
+        return QueryPagedCoreSync<T, TMapper>(
             connection,
             sql,
             mapper,
-            cmd =>
-            {
-                cmd.Parameters.AddWithValue("@skip", skip);
-                cmd.Parameters.AddWithValue("@take", take);
-                configureCommand?.Invoke(cmd);
-            },
+            addPagingParameters: true,
+            skip,
+            take,
+            configureCommand,
             take);
+    }
+
+    private static async ValueTask<PagedResult<T>> QueryPagedCoreAsync<T, TMapper>(
+        SqlConnection connection,
+        string sql,
+        TMapper mapper,
+        bool addPagingParameters,
+        int skip,
+        int take,
+        Action<SqlCommand>? configureCommand,
+        int estimatedPageSize,
+        CancellationToken cancellationToken)
+        where TMapper : struct, IValueSqlMapperFast<T>
+    {
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        if (addPagingParameters)
+        {
+            AddInt32Parameter(command, "@skip", skip);
+            AddInt32Parameter(command, "@take", take);
+        }
+
+        configureCommand?.Invoke(command);
+
+        // SequentialAccess without SingleResult so NextResultAsync can read the COUNT(*) result set.
+        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken)
+            .ConfigureAwait(false);
+
+        var items = await ReadAllAsync<T, TMapper>(reader, mapper, estimatedPageSize, cancellationToken)
+            .ConfigureAwait(false);
+
+        var totalCount = 0;
+        if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
+            await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            totalCount = reader.GetInt32(0);
+        }
+
+        return new PagedResult<T>(items, totalCount);
+    }
+
+    [SkipLocalsInit]
+    private static PagedResult<T> QueryPagedCoreSync<T, TMapper>(
+        SqlConnection connection,
+        string sql,
+        TMapper mapper,
+        bool addPagingParameters,
+        int skip,
+        int take,
+        Action<SqlCommand>? configureCommand,
+        int estimatedPageSize)
+        where TMapper : struct, IValueSqlMapperFast<T>
+    {
+        if (connection.State != ConnectionState.Open)
+        {
+            connection.Open();
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        if (addPagingParameters)
+        {
+            AddInt32Parameter(command, "@skip", skip);
+            AddInt32Parameter(command, "@take", take);
+        }
+
+        configureCommand?.Invoke(command);
+
+        using var reader = command.ExecuteReader(CommandBehavior.SequentialAccess);
+
+        var items = ReadAllSync<T, TMapper>(reader, mapper, estimatedPageSize);
+
+        var totalCount = 0;
+        if (reader.NextResult() && reader.Read())
+        {
+            totalCount = reader.GetInt32(0);
+        }
+
+        return new PagedResult<T>(items, totalCount);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AddInt32Parameter(SqlCommand command, string name, int value)
+    {
+        command.Parameters.Add(name, SqlDbType.Int).Value = value;
     }
 }

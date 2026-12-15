@@ -418,3 +418,12 @@ FodyWeavers.xsd
 *.msp
 
 .sarif/
+
+# Code coverage output
+!coverage.settings.xml
+coverage.xml
+coverage-report/
+coverage-intermediate/
+
+# BenchmarkDotNet generated temp folders
+.bdn/

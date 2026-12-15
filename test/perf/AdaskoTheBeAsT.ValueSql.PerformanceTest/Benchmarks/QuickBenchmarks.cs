@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using AdaskoTheBeAsT.ValueSql.PerformanceTest.Entities;
 using AdaskoTheBeAsT.ValueSql.PerformanceTest.Infrastructure;
 using AdaskoTheBeAsT.ValueSql.Runtime;
+using AdaskoTheBeAsT.ValueSql.Runtime.Buffering;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Order;
 using Dapper;
@@ -24,141 +25,91 @@ public class QuickBenchmarks
     private const string Query100 = "SELECT TOP 100 Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products";
     private const string Query1K = "SELECT TOP 1000 Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products";
 
-    private static DatabaseSetup? _sharedSetup;
+    private const CommandBehavior FastBehavior = CommandBehavior.SequentialAccess | CommandBehavior.SingleResult;
+
+    private DatabaseSetup? _setup;
     private string _connectionString = null!;
     private DbContextOptions<ProductDbContext> _dbContextOptions = null!;
+    private ProductStruct[] _reusableStructBuffer = null!;
+    private ArrayBuffer<ProductStruct> _reusableArrayBuffer = null!;
 
     [GlobalSetup]
     public async Task SetupAsync()
     {
-        if (_sharedSetup == null)
-        {
-            Console.WriteLine("Starting SQL Server container and seeding data...");
-            _sharedSetup = new DatabaseSetup();
-            await _sharedSetup.InitializeAsync().ConfigureAwait(false);
-            Console.WriteLine("Setup complete!");
-        }
-
-        _connectionString = _sharedSetup.ConnectionString;
+        _setup = new DatabaseSetup();
+        await _setup.InitializeAsync().ConfigureAwait(false);
+        _connectionString = _setup.ConnectionString;
         _dbContextOptions = new DbContextOptionsBuilder<ProductDbContext>()
             .UseSqlServer(_connectionString)
             .Options;
+        _reusableStructBuffer = new ProductStruct[1000];
+        _reusableArrayBuffer = new ArrayBuffer<ProductStruct>(1024);
     }
 
-    [Benchmark(Description = "ValueSql Buffered - 1 row")]
-    public async Task<List<Product>> ValueSqlBuffered_1()
+    [GlobalCleanup]
+    public async Task CleanupAsync()
+    {
+        _reusableArrayBuffer.Dispose();
+        if (_setup is not null)
+        {
+            await _setup.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    // --- 1 row ---
+    [Benchmark(Description = "ValueSql Sync - 1 row")]
+    public Product? ValueSqlSync_1()
+    {
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        return ValueSqlReader.QueryFirstOrDefaultSync<Product, ProductMapper>(connection, Query1, default);
+    }
+
+    [Benchmark(Description = "ValueSql Async - 1 row")]
+    public async ValueTask<Product?> ValueSqlAsync_1()
     {
         await using var connection = new SqlConnection(_connectionString);
         await connection.OpenAsync().ConfigureAwait(false);
-
-        await using var command = connection.CreateCommand();
-        command.CommandText = Query1;
-
-        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleResult).ConfigureAwait(false);
-        return await ValueSqlBulkReader.ReadAllBufferedAsync<Product, ProductMapper>(reader, default, 1).ConfigureAwait(false);
-    }
-
-    [Benchmark(Description = "ValueSql Fast - 1 row")]
-    public async Task<List<Product>> ValueSqlFast_1()
-    {
-        await using var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-
-        await using var command = connection.CreateCommand();
-        command.CommandText = Query1;
-
-        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleResult).ConfigureAwait(false);
-        return await ValueSqlReader.ReadAllAsync<Product, ProductMapper>(reader, default, 1).ConfigureAwait(false);
+        return await ValueSqlReader.QueryFirstOrDefaultAsync<Product, ProductMapper>(connection, Query1, default).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "Dapper - 1 row")]
-    public async Task<List<Product>> Dapper_1()
+    public async Task<Product?> Dapper_1()
     {
         await using var connection = new SqlConnection(_connectionString);
-        var result = await connection.QueryAsync<Product>(Query1).ConfigureAwait(false);
-        return result.ToList();
+        return await connection.QueryFirstOrDefaultAsync<Product>(Query1).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "EF Core - 1 row")]
-    public async Task<List<Product>> EfCore_1()
+    public async Task<Product?> EfCore_1()
     {
         await using var context = new ProductDbContext(_dbContextOptions);
-        return await context.Products
-            .AsNoTracking()
-            .Take(1)
-            .ToListAsync()
-            .ConfigureAwait(false);
+        return await context.Products.AsNoTracking().FirstOrDefaultAsync().ConfigureAwait(false);
     }
 
-    [Benchmark(Description = "ValueSql Buffered - 10 rows")]
-    public async Task<List<Product>> ValueSqlBuffered_10()
+    // --- 100 rows ---
+    [Benchmark(Description = "ValueSql ReadAllSync - 100 rows")]
+    public List<Product> ValueSqlReadAllSync_100()
+    {
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = Query100;
+        using var reader = command.ExecuteReader(FastBehavior);
+        var mapper = default(ProductMapper);
+        return mapper.ReadAllSync(reader, 100);
+    }
+
+    [Benchmark(Description = "ValueSql ReadAllAsync - 100 rows")]
+    public async ValueTask<List<Product>> ValueSqlReadAllAsync_100()
     {
         await using var connection = new SqlConnection(_connectionString);
         await connection.OpenAsync().ConfigureAwait(false);
-
-        await using var command = connection.CreateCommand();
-        command.CommandText = Query10;
-
-        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-        return await ValueSqlBulkReader.ReadAllBufferedAsync<Product, ProductMapper>(reader, default, 10).ConfigureAwait(false);
-    }
-
-    [Benchmark(Description = "ValueSql Fast - 10 rows")]
-    public async Task<List<Product>> ValueSqlFast_10()
-    {
-        await using var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-
-        await using var command = connection.CreateCommand();
-        command.CommandText = Query10;
-
-        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-        return await ValueSqlReader.ReadAllAsync<Product, ProductMapper>(reader, default, 10).ConfigureAwait(false);
-    }
-
-    [Benchmark(Description = "Dapper - 10 rows")]
-    public async Task<List<Product>> Dapper_10()
-    {
-        await using var connection = new SqlConnection(_connectionString);
-        var result = await connection.QueryAsync<Product>(Query10).ConfigureAwait(false);
-        return result.ToList();
-    }
-
-    [Benchmark(Description = "EF Core - 10 rows")]
-    public async Task<List<Product>> EfCore_10()
-    {
-        await using var context = new ProductDbContext(_dbContextOptions);
-        return await context.Products
-            .AsNoTracking()
-            .Take(10)
-            .ToListAsync()
-            .ConfigureAwait(false);
-    }
-
-    [Benchmark(Description = "ValueSql Buffered - 100 rows")]
-    public async Task<List<Product>> ValueSqlBuffered_100()
-    {
-        await using var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-
         await using var command = connection.CreateCommand();
         command.CommandText = Query100;
-
-        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-        return await ValueSqlBulkReader.ReadAllBufferedAsync<Product, ProductMapper>(reader, default, 100).ConfigureAwait(false);
-    }
-
-    [Benchmark(Description = "ValueSql Fast - 100 rows")]
-    public async Task<List<Product>> ValueSqlFast_100()
-    {
-        await using var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-
-        await using var command = connection.CreateCommand();
-        command.CommandText = Query100;
-
-        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-        return await ValueSqlReader.ReadAllAsync<Product, ProductMapper>(reader, default, 100).ConfigureAwait(false);
+        await using var reader = await command.ExecuteReaderAsync(FastBehavior).ConfigureAwait(false);
+        var mapper = default(ProductMapper);
+        return await mapper.ReadAllAsync(reader, 100).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "Dapper - 100 rows")]
@@ -173,37 +124,104 @@ public class QuickBenchmarks
     public async Task<List<Product>> EfCore_100()
     {
         await using var context = new ProductDbContext(_dbContextOptions);
-        return await context.Products
-            .AsNoTracking()
-            .Take(100)
-            .ToListAsync()
-            .ConfigureAwait(false);
+        return await context.Products.AsNoTracking().Take(100).ToListAsync().ConfigureAwait(false);
+    }
+
+    // --- 1K rows (direct comparison vs baseline + new zero-GC / dedup / struct modes) ---
+    [Benchmark(Description = "ValueSql ReadAllSync - 1K rows")]
+    public List<Product> ValueSqlReadAllSync_1K()
+    {
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = Query1K;
+        using var reader = command.ExecuteReader(FastBehavior);
+        var mapper = default(ProductMapper);
+        return mapper.ReadAllSync(reader, 1000);
+    }
+
+    [Benchmark(Description = "ValueSql ReadAllAsync - 1K rows")]
+    public async ValueTask<List<Product>> ValueSqlReadAllAsync_1K()
+    {
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync().ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = Query1K;
+        await using var reader = await command.ExecuteReaderAsync(FastBehavior).ConfigureAwait(false);
+        var mapper = default(ProductMapper);
+        return await mapper.ReadAllAsync(reader, 1000).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "ValueSql Buffered - 1K rows")]
-    public async Task<List<Product>> ValueSqlBuffered_1K()
+    public async ValueTask<List<Product>> ValueSqlBuffered_1K()
     {
         await using var connection = new SqlConnection(_connectionString);
         await connection.OpenAsync().ConfigureAwait(false);
-
         await using var command = connection.CreateCommand();
         command.CommandText = Query1K;
-
-        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
+        await using var reader = await command.ExecuteReaderAsync(FastBehavior).ConfigureAwait(false);
         return await ValueSqlBulkReader.ReadAllBufferedAsync<Product, ProductMapper>(reader, default, 1000).ConfigureAwait(false);
     }
 
-    [Benchmark(Description = "ValueSql Fast - 1K rows")]
-    public async Task<List<Product>> ValueSqlFast_1K()
+    [Benchmark(Description = "ValueSql Dedup Sync - 1K rows")]
+    public List<ProductDedup> ValueSqlDedupSync_1K()
     {
-        await using var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-
-        await using var command = connection.CreateCommand();
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
         command.CommandText = Query1K;
+        using var reader = command.ExecuteReader(FastBehavior);
+        var mapper = default(ProductDedupMapper);
+        return mapper.ReadAllSync(reader, 1000);
+    }
 
-        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-        return await ValueSqlReader.ReadAllAsync<Product, ProductMapper>(reader, default, 1000).ConfigureAwait(false);
+    [Benchmark(Description = "ValueSql Struct ReadAllSync - 1K rows")]
+    public List<ProductStruct> ValueSqlStructSync_1K()
+    {
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = Query1K;
+        using var reader = command.ExecuteReader(FastBehavior);
+        var mapper = default(ProductStructMapper);
+        return mapper.ReadAllSync(reader, 1000);
+    }
+
+    [Benchmark(Description = "ValueSql Struct ReadAllInto Span - 1K rows")]
+    public int ValueSqlStructReadAllInto_1K()
+    {
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = Query1K;
+        using var reader = command.ExecuteReader(FastBehavior);
+        var mapper = default(ProductStructMapper);
+        return mapper.ReadAllInto(reader, _reusableStructBuffer);
+    }
+
+    [Benchmark(Description = "ValueSql Struct ForEach Visitor - 1K rows")]
+    public decimal ValueSqlStructForEach_1K()
+    {
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = Query1K;
+        using var reader = command.ExecuteReader(FastBehavior);
+        var visitor = default(SumPriceVisitor);
+        ValueSqlReader.ForEachSync<ProductStruct, ProductStructMapper, SumPriceVisitor>(reader, default, ref visitor);
+        return visitor.TotalPrice;
+    }
+
+    [Benchmark(Description = "ValueSql Struct ArrayBuffer Reuse - 1K rows")]
+    public int ValueSqlStructArrayBuffer_1K()
+    {
+        _reusableArrayBuffer.Reset();
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = Query1K;
+        using var reader = command.ExecuteReader(FastBehavior);
+        return ValueSqlReader.ReadIntoBufferSync<ProductStruct, ProductStructMapper>(reader, default, _reusableArrayBuffer);
     }
 
     [Benchmark(Description = "Dapper - 1K rows")]
@@ -218,50 +236,16 @@ public class QuickBenchmarks
     public async Task<List<Product>> EfCore_1K()
     {
         await using var context = new ProductDbContext(_dbContextOptions);
-        return await context.Products
-            .AsNoTracking()
-            .Take(1000)
-            .ToListAsync()
-            .ConfigureAwait(false);
+        return await context.Products.AsNoTracking().Take(1000).ToListAsync().ConfigureAwait(false);
     }
 
-    // Sync variants - often faster for small datasets
-    [Benchmark(Description = "ValueSql Sync - 10 rows")]
-    public List<Product> ValueSqlSync_10()
+    private struct SumPriceVisitor : IValueSqlRowVisitor<ProductStruct>
     {
-        using var connection = new SqlConnection(_connectionString);
-        connection.Open();
+        public decimal TotalPrice;
 
-        using var command = connection.CreateCommand();
-        command.CommandText = Query10;
-
-        using var reader = command.ExecuteReader();
-        return ValueSqlReader.ReadAllSync<Product, ProductMapper>(reader, default, 10);
-    }
-
-    [Benchmark(Description = "ValueSql Sync - 100 rows")]
-    public List<Product> ValueSqlSync_100()
-    {
-        using var connection = new SqlConnection(_connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-        command.CommandText = Query100;
-
-        using var reader = command.ExecuteReader();
-        return ValueSqlReader.ReadAllSync<Product, ProductMapper>(reader, default, 100);
-    }
-
-    [Benchmark(Description = "ValueSql Sync - 1K rows")]
-    public List<Product> ValueSqlSync_1K()
-    {
-        using var connection = new SqlConnection(_connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-        command.CommandText = Query1K;
-
-        using var reader = command.ExecuteReader();
-        return ValueSqlReader.ReadAllSync<Product, ProductMapper>(reader, default, 1000);
+        public void Visit(in ProductStruct row)
+        {
+            TotalPrice += row.Price;
+        }
     }
 }

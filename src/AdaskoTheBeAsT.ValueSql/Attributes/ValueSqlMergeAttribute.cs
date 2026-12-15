@@ -3,10 +3,10 @@ using System;
 namespace AdaskoTheBeAsT.ValueSql.Attributes;
 
 /// <summary>
-/// Configures SQL Server MERGE statement generation for a TVP class.
+/// Configures SQL Server MERGE statement generation for a TVP class or struct.
 /// Apply alongside [ValueSqlTvp] to generate merge extension methods.
 /// </summary>
-[AttributeUsage(AttributeTargets.Class)]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
 public sealed class ValueSqlMergeAttribute : Attribute
 {
     /// <summary>
