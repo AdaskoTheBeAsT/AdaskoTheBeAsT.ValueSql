@@ -14,6 +14,20 @@ namespace AdaskoTheBeAsT.ValueSql.SqlServer;
 public static class SqlServerTvpMapperClassGenerator
 {
     private const int SwitchOrdinalMaxColumns = 16;
+    private const string XmlInheritDoc = "    /// <inheritdoc />";
+    private const string MethodImplAggressiveInlining = "    [MethodImpl(MethodImplOptions.AggressiveInlining)]";
+    private const string MemberOpenBrace = "    {";
+    private const string MemberCloseBrace = "    }";
+    private const string BlockOpenBrace = "        {";
+    private const string BlockCloseBrace = "        }";
+    private const string SqlDbTypeNVarChar = "SqlDbType.NVarChar";
+    private const string SqlDbTypeTime = "SqlDbType.Time";
+    private const string ShortType = "short";
+    private const string DecimalType = "decimal";
+    private const string StringType = "string";
+
+    private static readonly SqlServerTvpTypeSpec IntTypeSpec = new("int", "SqlDbType.Int", "SetInt32", isEnumUnderlying: true);
+    private static readonly Dictionary<string, SqlServerTvpTypeSpec> ClrTypes = CreateClrTypes();
 
     public static string Generate(TvpTypeInfo tvpType)
     {
@@ -178,14 +192,14 @@ public static class SqlServerTvpMapperClassGenerator
 
     private static void GenerateSqlTypeName(StringBuilder sb, string fullTypeName)
     {
-        sb.AppendLine("    /// <inheritdoc />");
+        sb.AppendLine(XmlInheritDoc);
         sb.AppendLine($"    public string SqlTypeName => \"{fullTypeName}\";");
     }
 
     private static void GenerateGetMetaData(StringBuilder sb)
     {
-        sb.AppendLine("    /// <inheritdoc />");
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveInlining)]");
+        sb.AppendLine(XmlInheritDoc);
+        sb.AppendLine(MethodImplAggressiveInlining);
         sb.AppendLine("    public SqlMetaData[] GetMetaData() => CachedMetaData;");
     }
 
@@ -202,7 +216,7 @@ public static class SqlServerTvpMapperClassGenerator
             : "MethodImplOptions.AggressiveOptimization";
         sb.AppendLine($"    [MethodImpl({implOption})]");
         sb.AppendLine($"    public void FillRecord(SqlDataRecord record, in {typeReference} item)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
 
         for (var i = 0; i < properties.Count; i++)
         {
@@ -210,7 +224,7 @@ public static class SqlServerTvpMapperClassGenerator
             sb.AppendLine($"        {setStatement}");
         }
 
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateToSqlDataRecords(StringBuilder sb, string typeReference)
@@ -226,21 +240,21 @@ public static class SqlServerTvpMapperClassGenerator
 
     private static void GenerateToSqlDataRecordsDispatch(StringBuilder sb, string typeReference)
     {
-        sb.AppendLine("    /// <inheritdoc />");
+        sb.AppendLine(XmlInheritDoc);
         sb.AppendLine($"    public IEnumerable<SqlDataRecord> ToSqlDataRecords(IEnumerable<{typeReference}> items)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine($"        if (items is List<{typeReference}> list)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            return ToSqlDataRecords(list);");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine($"        if (items is {typeReference}[] array)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            return ToSqlDataRecords(array);");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        return EnumerateRecords(items);");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateToSqlDataRecordsList(StringBuilder sb, string typeReference)
@@ -249,16 +263,16 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine("    /// Fast path for <see cref=\"List{T}\"/> avoiding boxed <see cref=\"IEnumerator{T}\"/> allocations.");
         sb.AppendLine("    /// </summary>");
         sb.AppendLine($"    public IEnumerable<SqlDataRecord> ToSqlDataRecords(List<{typeReference}> items)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var record = new SqlDataRecord(CachedMetaData);");
         sb.AppendLine("        var count = items.Count;");
         sb.AppendLine("        for (var i = 0; i < count; i++)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            var item = items[i];");
         sb.AppendLine("            FillRecord(record, in item);");
         sb.AppendLine("            yield return record;");
-        sb.AppendLine("        }");
-        sb.AppendLine("    }");
+        sb.AppendLine(BlockCloseBrace);
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateToSqlDataRecordsArray(StringBuilder sb, string typeReference)
@@ -267,36 +281,36 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine("    /// Fast path for arrays avoiding boxed <see cref=\"IEnumerator{T}\"/> allocations.");
         sb.AppendLine("    /// </summary>");
         sb.AppendLine($"    public IEnumerable<SqlDataRecord> ToSqlDataRecords({typeReference}[] items)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var record = new SqlDataRecord(CachedMetaData);");
         sb.AppendLine("        for (var i = 0; i < items.Length; i++)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            FillRecord(record, in items[i]);");
         sb.AppendLine("            yield return record;");
-        sb.AppendLine("        }");
-        sb.AppendLine("    }");
+        sb.AppendLine(BlockCloseBrace);
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateToSqlDataRecordsFallback(StringBuilder sb, string typeReference)
     {
         sb.AppendLine($"    private IEnumerable<SqlDataRecord> EnumerateRecords(IEnumerable<{typeReference}> items)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var record = new SqlDataRecord(CachedMetaData);");
         sb.AppendLine("        foreach (var item in items)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            FillRecord(record, in item);");
         sb.AppendLine("            yield return record;");
-        sb.AppendLine("        }");
-        sb.AppendLine("    }");
+        sb.AppendLine(BlockCloseBrace);
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateToDataReader(StringBuilder sb, string typeReference, string readerName)
     {
-        sb.AppendLine("    /// <inheritdoc />");
+        sb.AppendLine(XmlInheritDoc);
         sb.AppendLine($"    public IDataReader ToDataReader(IEnumerable<{typeReference}> items)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine($"        return new {readerName}(items);");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateDataReaderClass(StringBuilder sb, TvpTypeInfo tvpType)
@@ -331,22 +345,22 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine($"    private {typeReference} _current = default!;");
         sb.AppendLine("    private bool _disposed;");
         sb.AppendLine();
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveInlining)]");
+        sb.AppendLine(MethodImplAggressiveInlining);
         sb.AppendLine($"    public {readerName}(IEnumerable<{typeReference}> items)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine($"        if (items is List<{typeReference}> list)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            _list = list;");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine($"        else if (items is {typeReference}[] array)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            _array = array;");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine("        else");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            _enumerator = items.GetEnumerator();");
-        sb.AppendLine("        }");
-        sb.AppendLine("    }");
+        sb.AppendLine(BlockCloseBrace);
+        sb.AppendLine(MemberCloseBrace);
         sb.AppendLine();
     }
 
@@ -368,7 +382,7 @@ public static class SqlServerTvpMapperClassGenerator
         if (properties.Count > SwitchOrdinalMaxColumns)
         {
             sb.AppendLine("    private static readonly FrozenDictionary<string, int> OrdinalLookup = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)");
-            sb.AppendLine("    {");
+            sb.AppendLine(MemberOpenBrace);
             for (var i = 0; i < properties.Count; i++)
             {
                 var prop = properties[i];
@@ -404,27 +418,27 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine("    public override bool HasRows => _list?.Count > 0 || _array?.Length > 0 || _enumerator is not null;");
         sb.AppendLine();
         sb.AppendLine("    public override object this[int ordinal]");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        [MethodImpl(MethodImplOptions.AggressiveInlining)]");
         sb.AppendLine("        get => GetValue(ordinal);");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
         sb.AppendLine();
         sb.AppendLine("    public override object this[string name]");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        [MethodImpl(MethodImplOptions.AggressiveInlining)]");
         sb.AppendLine("        get => GetValue(GetOrdinal(name));");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
         sb.AppendLine();
         GenerateDataReaderReadMethod(sb);
     }
 
     private static void GenerateDataReaderReadMethod(StringBuilder sb)
     {
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveInlining)]");
+        sb.AppendLine(MethodImplAggressiveInlining);
         sb.AppendLine("    public override bool Read()");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        if (_list is not null)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            var next = _index + 1;");
         sb.AppendLine("            if ((uint)next >= (uint)_list.Count)");
         sb.AppendLine("            {");
@@ -434,10 +448,10 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine("            _index = next;");
         sb.AppendLine("            _current = _list[next];");
         sb.AppendLine("            return true;");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        if (_array is not null)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            var next = _index + 1;");
         sb.AppendLine("            if ((uint)next >= (uint)_array.Length)");
         sb.AppendLine("            {");
@@ -447,27 +461,27 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine("            _index = next;");
         sb.AppendLine("            _current = _array[next];");
         sb.AppendLine("            return true;");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        if (_enumerator is not null && _enumerator.MoveNext())");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            _current = _enumerator.Current;");
         sb.AppendLine("            return true;");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        return false;");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
         sb.AppendLine();
     }
 
     private static void GenerateDataReaderGetValue(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
     {
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveInlining)]");
+        sb.AppendLine(MethodImplAggressiveInlining);
         sb.AppendLine("    public override object GetValue(int i)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var item = _current;");
         sb.AppendLine("        return i switch");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         for (var i = 0; i < properties.Count; i++)
         {
             var valueExpr = GetValueExpression(properties[i]);
@@ -476,66 +490,102 @@ public static class SqlServerTvpMapperClassGenerator
 
         sb.AppendLine("            _ => throw new IndexOutOfRangeException(),");
         sb.AppendLine("        };");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
         sb.AppendLine();
+    }
+
+    private static Dictionary<string, SqlServerTvpTypeSpec> CreateClrTypes()
+    {
+        var map = new Dictionary<string, SqlServerTvpTypeSpec>(StringComparer.Ordinal);
+        RegisterClrType(map, IntTypeSpec, "int", "System.Int32");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("long", "SqlDbType.BigInt", "SetInt64", isEnumUnderlying: true), "long", "System.Int64");
+        RegisterClrType(map, new SqlServerTvpTypeSpec(ShortType, "SqlDbType.SmallInt", "SetInt16", isEnumUnderlying: true), ShortType, "System.Int16");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("byte", "SqlDbType.TinyInt", "SetByte", isEnumUnderlying: true), "byte", "System.Byte");
+        RegisterClrType(map, new SqlServerTvpTypeSpec(ShortType, "SqlDbType.SmallInt", "SetInt16", SqlServerTvpValueKind.SByte, isEnumUnderlying: true), "sbyte", "System.SByte");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("int", "SqlDbType.Int", "SetInt32", isEnumUnderlying: true), "ushort", "System.UInt16");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("long", "SqlDbType.BigInt", "SetInt64", isEnumUnderlying: true), "uint", "System.UInt32");
+        RegisterClrType(map, new SqlServerTvpTypeSpec(DecimalType, "SqlDbType.Decimal", "SetDecimal", isEnumUnderlying: true), "ulong", "System.UInt64");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("bool", "SqlDbType.Bit", "SetBoolean"), "bool", "System.Boolean");
+        RegisterClrType(map, new SqlServerTvpTypeSpec(StringType, "SqlDbType.NChar", "SetString", SqlServerTvpValueKind.Char), "char", "System.Char");
+        RegisterClrType(map, new SqlServerTvpTypeSpec(StringType, SqlDbTypeNVarChar, "SetString", SqlServerTvpValueKind.String), StringType, "System.String");
+        RegisterClrType(map, new SqlServerTvpTypeSpec(DecimalType, "SqlDbType.Decimal", "SetDecimal"), DecimalType, "System.Decimal");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("double", "SqlDbType.Float", "SetDouble"), "double", "System.Double");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("float", "SqlDbType.Real", "SetFloat"), "float", "System.Single");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("DateTime", "SqlDbType.DateTime2", "SetDateTime"), "System.DateTime");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("DateTimeOffset", "SqlDbType.DateTimeOffset", "SetDateTimeOffset"), "System.DateTimeOffset");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("Guid", "SqlDbType.UniqueIdentifier", "SetGuid"), "System.Guid");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("TimeSpan", SqlDbTypeTime, "SetTimeSpan"), "System.TimeSpan");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("DateTime", "SqlDbType.Date", "SetDateTime", SqlServerTvpValueKind.DateOnly), "System.DateOnly", "DateOnly");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("TimeSpan", SqlDbTypeTime, "SetTimeSpan", SqlServerTvpValueKind.TimeOnly), "System.TimeOnly", "TimeOnly");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("byte[]", "SqlDbType.VarBinary", "SetBytes", SqlServerTvpValueKind.ByteArray), "byte[]", "System.Byte[]");
+        return map;
+    }
+
+    private static void RegisterClrType(
+        Dictionary<string, SqlServerTvpTypeSpec> map,
+        SqlServerTvpTypeSpec spec,
+        params string[] aliases)
+    {
+        for (var i = 0; i < aliases.Length; i++)
+        {
+            map[aliases[i]] = spec;
+        }
     }
 
     private static string GetValueExpression(PropertyColumnInfo prop)
     {
-        var normalized = NormalizeBaseType(prop.PropertyType);
-
         if (prop.IsEnum)
         {
             var underlying = GetEnumSqlClrCast(prop.EnumUnderlyingType);
-            return prop.IsNullable
-                ? $"item.{prop.PropertyName}.HasValue ? (object)({underlying})item.{prop.PropertyName}.Value : DBNull.Value"
-                : $"({underlying})item.{prop.PropertyName}";
+            return FormatNullableValue(
+                prop,
+                $"({underlying})item.{prop.PropertyName}.Value",
+                $"({underlying})item.{prop.PropertyName}");
         }
 
-        if (normalized is "sbyte" or "System.SByte")
+        ClrTypes.TryGetValue(NormalizeBaseType(prop.PropertyType), out var spec);
+        return spec.ValueKind switch
         {
-            return prop.IsNullable
-                ? $"item.{prop.PropertyName}.HasValue ? (object)(short)item.{prop.PropertyName}.Value : DBNull.Value"
-                : $"(short)item.{prop.PropertyName}";
-        }
+            SqlServerTvpValueKind.SByte => FormatNullableValue(
+                prop,
+                $"(short)item.{prop.PropertyName}.Value",
+                $"(short)item.{prop.PropertyName}"),
+            SqlServerTvpValueKind.Char => FormatNullableValue(
+                prop,
+                $"item.{prop.PropertyName}.Value.ToString()",
+                $"item.{prop.PropertyName}.ToString()"),
+            SqlServerTvpValueKind.DateOnly => FormatNullableValue(
+                prop,
+                $"item.{prop.PropertyName}.Value.ToDateTime(TimeOnly.MinValue)",
+                $"item.{prop.PropertyName}.ToDateTime(TimeOnly.MinValue)"),
+            SqlServerTvpValueKind.TimeOnly => FormatNullableValue(
+                prop,
+                $"item.{prop.PropertyName}.Value.ToTimeSpan()",
+                $"item.{prop.PropertyName}.ToTimeSpan()"),
+            _ => prop.IsNullable
+                ? $"(object?)item.{prop.PropertyName} ?? DBNull.Value"
+                : $"item.{prop.PropertyName}",
+        };
+    }
 
-        if (normalized is "char" or "System.Char")
-        {
-            return prop.IsNullable
-                ? $"item.{prop.PropertyName}.HasValue ? (object)item.{prop.PropertyName}.Value.ToString() : DBNull.Value"
-                : $"item.{prop.PropertyName}.ToString()";
-        }
-
-        if (normalized is "System.DateOnly" or "DateOnly")
-        {
-            return prop.IsNullable
-                ? $"item.{prop.PropertyName}.HasValue ? (object)item.{prop.PropertyName}.Value.ToDateTime(TimeOnly.MinValue) : DBNull.Value"
-                : $"item.{prop.PropertyName}.ToDateTime(TimeOnly.MinValue)";
-        }
-
-        if (normalized is "System.TimeOnly" or "TimeOnly")
-        {
-            return prop.IsNullable
-                ? $"item.{prop.PropertyName}.HasValue ? (object)item.{prop.PropertyName}.Value.ToTimeSpan() : DBNull.Value"
-                : $"item.{prop.PropertyName}.ToTimeSpan()";
-        }
-
+    private static string FormatNullableValue(PropertyColumnInfo prop, string nullableExpr, string nonNullExpr)
+    {
         return prop.IsNullable
-            ? $"(object?)item.{prop.PropertyName} ?? DBNull.Value"
-            : $"item.{prop.PropertyName}";
+            ? $"item.{prop.PropertyName}.HasValue ? (object){nullableExpr} : DBNull.Value"
+            : nonNullExpr;
     }
 
     private static void GenerateDataReaderHelperMethods(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
     {
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveInlining)]");
+        sb.AppendLine(MethodImplAggressiveInlining);
         sb.AppendLine("    public override string GetName(int i) => ColumnNames[i];");
         sb.AppendLine();
 
         if (properties.Count <= SwitchOrdinalMaxColumns)
         {
-            sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveInlining)]");
+            sb.AppendLine(MethodImplAggressiveInlining);
             sb.AppendLine("    public override int GetOrdinal(string name)");
-            sb.AppendLine("    {");
+            sb.AppendLine(MemberOpenBrace);
             for (var i = 0; i < properties.Count; i++)
             {
                 var colName = properties[i].ColumnName ?? properties[i].PropertyName;
@@ -543,19 +593,19 @@ public static class SqlServerTvpMapperClassGenerator
             }
 
             sb.AppendLine("        return -1;");
-            sb.AppendLine("    }");
+            sb.AppendLine(MemberCloseBrace);
         }
         else
         {
-            sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveInlining)]");
+            sb.AppendLine(MethodImplAggressiveInlining);
             sb.AppendLine("    public override int GetOrdinal(string name) => OrdinalLookup.TryGetValue(name, out var ordinal) ? ordinal : -1;");
         }
 
         sb.AppendLine();
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveInlining)]");
+        sb.AppendLine(MethodImplAggressiveInlining);
         sb.AppendLine("    public override Type GetFieldType(int i) => ColumnTypes[i];");
         sb.AppendLine();
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveInlining)]");
+        sb.AppendLine(MethodImplAggressiveInlining);
         sb.AppendLine("    public override string GetDataTypeName(int i) => ColumnTypes[i].Name;");
         sb.AppendLine();
         sb.AppendLine("    public override IEnumerator GetEnumerator() => new DbEnumerator(this);");
@@ -564,12 +614,12 @@ public static class SqlServerTvpMapperClassGenerator
 
     private static void GenerateIsDBNull(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
     {
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveInlining)]");
+        sb.AppendLine(MethodImplAggressiveInlining);
         sb.AppendLine("    public override bool IsDBNull(int i)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var item = _current;");
         sb.AppendLine("        return i switch");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         for (var i = 0; i < properties.Count; i++)
         {
             var prop = properties[i];
@@ -579,7 +629,7 @@ public static class SqlServerTvpMapperClassGenerator
 
         sb.AppendLine("            _ => throw new IndexOutOfRangeException(),");
         sb.AppendLine("        };");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
         sb.AppendLine();
     }
 
@@ -588,15 +638,15 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine("    private static readonly DataTable CachedSchemaTable = CreateSchemaTable();");
         sb.AppendLine();
         sb.AppendLine("    public override int GetValues(object[] values)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine($"        var count = Math.Min(values.Length, {properties.Count.ToString(CultureInfo.InvariantCulture)});");
         sb.AppendLine("        for (var i = 0; i < count; i++)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            values[i] = GetValue(i);");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        return count;");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
         sb.AppendLine();
         sb.AppendLine("    public override bool NextResult() => false;");
         sb.AppendLine("    public override DataTable GetSchemaTable() => CachedSchemaTable;");
@@ -607,7 +657,7 @@ public static class SqlServerTvpMapperClassGenerator
     private static void GenerateCreateSchemaTable(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
     {
         sb.AppendLine("    private static DataTable CreateSchemaTable()");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var table = new DataTable(\"SchemaTable\");");
         sb.AppendLine("        table.Columns.Add(SchemaTableColumn.ColumnName, typeof(string));");
         sb.AppendLine("        table.Columns.Add(SchemaTableColumn.ColumnOrdinal, typeof(int));");
@@ -632,41 +682,36 @@ public static class SqlServerTvpMapperClassGenerator
         }
 
         sb.AppendLine("        return table;");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
         sb.AppendLine();
     }
 
     private static int GetSchemaColumnSize(PropertyColumnInfo prop)
     {
-        var normalized = NormalizeBaseType(prop.PropertyType);
-        if (normalized is "char" or "System.Char")
+        if (!ClrTypes.TryGetValue(NormalizeBaseType(prop.PropertyType), out var spec))
         {
-            return 1;
+            return -1;
         }
 
-        if (normalized is "string" or "System.String")
+        return spec.ValueKind switch
         {
-            return prop.Length == -2 ? 4000 : prop.Length;
-        }
-
-        if (normalized is "byte[]" or "System.Byte[]")
-        {
-            return prop.Length == -2 ? -1 : prop.Length;
-        }
-
-        return -1;
+            SqlServerTvpValueKind.Char => 1,
+            SqlServerTvpValueKind.String => prop.Length == -2 ? 4000 : prop.Length,
+            SqlServerTvpValueKind.ByteArray => prop.Length == -2 ? -1 : prop.Length,
+            _ => -1,
+        };
     }
 
     private static void GenerateDataReaderDispose(StringBuilder sb)
     {
         sb.AppendLine("    public override void Close()");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        if (!_disposed)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            _enumerator?.Dispose();");
         sb.AppendLine("            _disposed = true;");
-        sb.AppendLine("        }");
-        sb.AppendLine("    }");
+        sb.AppendLine(BlockCloseBrace);
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateTypeSpecificGetters(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
@@ -675,14 +720,14 @@ public static class SqlServerTvpMapperClassGenerator
         GenerateTypedGetter(sb, "byte", "GetByte", properties);
         GenerateTypedGetter(sb, "char", "GetChar", properties);
         GenerateTypedGetter(sb, "DateTime", "GetDateTime", properties);
-        GenerateTypedGetter(sb, "decimal", "GetDecimal", properties);
+        GenerateTypedGetter(sb, DecimalType, "GetDecimal", properties);
         GenerateTypedGetter(sb, "double", "GetDouble", properties);
         GenerateTypedGetter(sb, "float", "GetFloat", properties);
         GenerateTypedGetter(sb, "Guid", "GetGuid", properties);
-        GenerateTypedGetter(sb, "short", "GetInt16", properties);
+        GenerateTypedGetter(sb, ShortType, "GetInt16", properties);
         GenerateTypedGetter(sb, "int", "GetInt32", properties);
         GenerateTypedGetter(sb, "long", "GetInt64", properties);
-        GenerateTypedGetter(sb, "string", "GetString", properties);
+        GenerateTypedGetter(sb, StringType, "GetString", properties);
         sb.AppendLine();
         GenerateGetBytesAndChars(sb);
     }
@@ -690,40 +735,40 @@ public static class SqlServerTvpMapperClassGenerator
     private static void GenerateGetBytesAndChars(StringBuilder sb)
     {
         sb.AppendLine("    public override long GetBytes(int i, long fieldOffset, byte[]? buffer, int bufferOffset, int length)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var data = (byte[])GetValue(i);");
         sb.AppendLine("        if (buffer == null)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            return data.Length;");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        var offset = (int)fieldOffset;");
         sb.AppendLine("        var copyLength = Math.Min(length, data.Length - offset);");
         sb.AppendLine("        if (copyLength > 0)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            Array.Copy(data, offset, buffer, bufferOffset, copyLength);");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        return copyLength;");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
         sb.AppendLine();
         sb.AppendLine("    public override long GetChars(int i, long fieldOffset, char[]? buffer, int bufferOffset, int length)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var data = GetString(i);");
         sb.AppendLine("        if (buffer == null)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            return data.Length;");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        var offset = (int)fieldOffset;");
         sb.AppendLine("        var copyLength = Math.Min(length, data.Length - offset);");
         sb.AppendLine("        if (copyLength > 0)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            data.CopyTo(offset, buffer, bufferOffset, copyLength);");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        return copyLength;");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
         sb.AppendLine();
     }
 
@@ -759,10 +804,10 @@ public static class SqlServerTvpMapperClassGenerator
         }
 
         sb.AppendLine($"    public override {returnType} {methodName}(int i)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var item = _current;");
         sb.AppendLine("        return i switch");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         foreach (var (idx, prop) in matchingProps)
         {
             var accessor = BuildDirectTypedAccessor("item", prop);
@@ -771,13 +816,11 @@ public static class SqlServerTvpMapperClassGenerator
 
         sb.AppendLine($"            _ => ({returnType})GetValue(i),");
         sb.AppendLine("        };");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static string BuildDirectTypedAccessor(string target, PropertyColumnInfo prop)
     {
-        var normalized = NormalizeBaseType(prop.PropertyType);
-
         if (prop.IsEnum)
         {
             var underlying = GetEnumSqlClrCast(prop.EnumUnderlyingType);
@@ -786,30 +829,22 @@ public static class SqlServerTvpMapperClassGenerator
                 : $"({underlying}){target}.{prop.PropertyName}";
         }
 
-        if (normalized is "sbyte" or "System.SByte")
+        ClrTypes.TryGetValue(NormalizeBaseType(prop.PropertyType), out var spec);
+        return spec.ValueKind switch
         {
-            return prop.IsNullable
+            SqlServerTvpValueKind.SByte => prop.IsNullable
                 ? $"(short)({target}.{prop.PropertyName} ?? default)"
-                : $"(short){target}.{prop.PropertyName}";
-        }
-
-        if (normalized is "char" or "System.Char")
-        {
-            return prop.IsNullable
+                : $"(short){target}.{prop.PropertyName}",
+            SqlServerTvpValueKind.Char => prop.IsNullable
                 ? $"{target}.{prop.PropertyName}?.ToString() ?? string.Empty"
-                : $"{target}.{prop.PropertyName}.ToString()";
-        }
-
-        if (normalized is "System.DateOnly" or "DateOnly")
-        {
-            return prop.IsNullable
+                : $"{target}.{prop.PropertyName}.ToString()",
+            SqlServerTvpValueKind.DateOnly => prop.IsNullable
                 ? $"({target}.{prop.PropertyName} ?? default).ToDateTime(TimeOnly.MinValue)"
-                : $"{target}.{prop.PropertyName}.ToDateTime(TimeOnly.MinValue)";
-        }
-
-        return prop.IsNullable
-            ? $"{target}.{prop.PropertyName} ?? default!"
-            : $"{target}.{prop.PropertyName}";
+                : $"{target}.{prop.PropertyName}.ToDateTime(TimeOnly.MinValue)",
+            _ => prop.IsNullable
+                ? $"{target}.{prop.PropertyName} ?? default!"
+                : $"{target}.{prop.PropertyName}",
+        };
     }
 
     private static string GenerateSetValueStatement(int ordinal, PropertyColumnInfo prop)
@@ -835,99 +870,69 @@ public static class SqlServerTvpMapperClassGenerator
             : $"record.{setter}({ord}, ({cast})item.{prop.PropertyName});";
     }
 
-    private static (string Setter, string Cast) GetEnumSetterAndCast(string? underlyingType) =>
-        underlyingType switch
+    private static SqlServerTvpTypeSpec ResolveEnumSpec(string? underlyingType)
+    {
+        if (underlyingType is not null &&
+            ClrTypes.TryGetValue(underlyingType, out var spec) &&
+            spec.IsEnumUnderlying)
         {
-            "byte" or "System.Byte" => ("SetByte", "byte"),
-            "sbyte" or "System.SByte" => ("SetInt16", "short"),
-            "short" or "System.Int16" => ("SetInt16", "short"),
-            "ushort" or "System.UInt16" => ("SetInt32", "int"),
-            "uint" or "System.UInt32" => ("SetInt64", "long"),
-            "long" or "System.Int64" => ("SetInt64", "long"),
-            "ulong" or "System.UInt64" => ("SetDecimal", "decimal"),
-            _ => ("SetInt32", "int"),
-        };
+            return spec;
+        }
 
-    private static string GenerateNullableSetValue(string ord, string propName, string baseType) =>
-        baseType switch
+        return IntTypeSpec;
+    }
+
+    private static (string Setter, string Cast) GetEnumSetterAndCast(string? underlyingType)
+    {
+        var spec = ResolveEnumSpec(underlyingType);
+        return (spec.RecordSetter, spec.DataReaderFieldType);
+    }
+
+    private static string GenerateNullableSetValue(string ord, string propName, string baseType)
+    {
+        if (!ClrTypes.TryGetValue(baseType, out var spec))
         {
-            "string" or "System.String" =>
+            return $"if (item.{propName} != null) record.SetValue({ord}, item.{propName}); else record.SetDBNull({ord});";
+        }
+
+        return spec.ValueKind switch
+        {
+            SqlServerTvpValueKind.String =>
                 $"if (item.{propName} != null) record.SetString({ord}, item.{propName}); else record.SetDBNull({ord});",
-            "char" or "System.Char" =>
+            SqlServerTvpValueKind.Char =>
                 $"if (item.{propName}.HasValue) record.SetString({ord}, item.{propName}.Value.ToString()); else record.SetDBNull({ord});",
-            "int" or "System.Int32" =>
-                $"if (item.{propName}.HasValue) record.SetInt32({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "long" or "System.Int64" =>
-                $"if (item.{propName}.HasValue) record.SetInt64({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "short" or "System.Int16" =>
-                $"if (item.{propName}.HasValue) record.SetInt16({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "byte" or "System.Byte" =>
-                $"if (item.{propName}.HasValue) record.SetByte({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "sbyte" or "System.SByte" =>
-                $"if (item.{propName}.HasValue) record.SetInt16({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "ushort" or "System.UInt16" =>
-                $"if (item.{propName}.HasValue) record.SetInt32({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "uint" or "System.UInt32" =>
-                $"if (item.{propName}.HasValue) record.SetInt64({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "ulong" or "System.UInt64" =>
-                $"if (item.{propName}.HasValue) record.SetDecimal({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "bool" or "System.Boolean" =>
-                $"if (item.{propName}.HasValue) record.SetBoolean({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "decimal" or "System.Decimal" =>
-                $"if (item.{propName}.HasValue) record.SetDecimal({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "double" or "System.Double" =>
-                $"if (item.{propName}.HasValue) record.SetDouble({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "float" or "System.Single" =>
-                $"if (item.{propName}.HasValue) record.SetFloat({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "System.DateTime" =>
-                $"if (item.{propName}.HasValue) record.SetDateTime({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "System.DateTimeOffset" =>
-                $"if (item.{propName}.HasValue) record.SetDateTimeOffset({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "System.Guid" =>
-                $"if (item.{propName}.HasValue) record.SetGuid({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "System.TimeSpan" =>
-                $"if (item.{propName}.HasValue) record.SetTimeSpan({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
-            "System.DateOnly" or "DateOnly" =>
+            SqlServerTvpValueKind.DateOnly =>
                 $"if (item.{propName}.HasValue) record.SetDateTime({ord}, item.{propName}.Value.ToDateTime(TimeOnly.MinValue)); else record.SetDBNull({ord});",
-            "System.TimeOnly" or "TimeOnly" =>
+            SqlServerTvpValueKind.TimeOnly =>
                 $"if (item.{propName}.HasValue) record.SetTimeSpan({ord}, item.{propName}.Value.ToTimeSpan()); else record.SetDBNull({ord});",
-            "byte[]" or "System.Byte[]" =>
+            SqlServerTvpValueKind.ByteArray =>
                 $"if (item.{propName} != null) record.SetBytes({ord}, 0, item.{propName}, 0, item.{propName}.Length); else record.SetDBNull({ord});",
-            _ => $"if (item.{propName} != null) record.SetValue({ord}, item.{propName}); else record.SetDBNull({ord});",
+            _ => $"if (item.{propName}.HasValue) record.{spec.RecordSetter}({ord}, item.{propName}.Value); else record.SetDBNull({ord});",
         };
+    }
 
-    private static string GenerateNonNullableSetValue(string ord, string propName, string baseType) =>
-        baseType switch
+    private static string GenerateNonNullableSetValue(string ord, string propName, string baseType)
+    {
+        if (!ClrTypes.TryGetValue(baseType, out var spec))
         {
-            "string" or "System.String" => $"record.SetString({ord}, item.{propName});",
-            "char" or "System.Char" => $"record.SetString({ord}, item.{propName}.ToString());",
-            "int" or "System.Int32" => $"record.SetInt32({ord}, item.{propName});",
-            "long" or "System.Int64" => $"record.SetInt64({ord}, item.{propName});",
-            "short" or "System.Int16" => $"record.SetInt16({ord}, item.{propName});",
-            "byte" or "System.Byte" => $"record.SetByte({ord}, item.{propName});",
-            "sbyte" or "System.SByte" => $"record.SetInt16({ord}, item.{propName});",
-            "ushort" or "System.UInt16" => $"record.SetInt32({ord}, item.{propName});",
-            "uint" or "System.UInt32" => $"record.SetInt64({ord}, item.{propName});",
-            "ulong" or "System.UInt64" => $"record.SetDecimal({ord}, item.{propName});",
-            "bool" or "System.Boolean" => $"record.SetBoolean({ord}, item.{propName});",
-            "decimal" or "System.Decimal" => $"record.SetDecimal({ord}, item.{propName});",
-            "double" or "System.Double" => $"record.SetDouble({ord}, item.{propName});",
-            "float" or "System.Single" => $"record.SetFloat({ord}, item.{propName});",
-            "System.DateTime" => $"record.SetDateTime({ord}, item.{propName});",
-            "System.DateTimeOffset" => $"record.SetDateTimeOffset({ord}, item.{propName});",
-            "System.Guid" => $"record.SetGuid({ord}, item.{propName});",
-            "System.TimeSpan" => $"record.SetTimeSpan({ord}, item.{propName});",
-            "System.DateOnly" or "DateOnly" => $"record.SetDateTime({ord}, item.{propName}.ToDateTime(TimeOnly.MinValue));",
-            "System.TimeOnly" or "TimeOnly" => $"record.SetTimeSpan({ord}, item.{propName}.ToTimeSpan());",
-            "byte[]" or "System.Byte[]" => $"record.SetBytes({ord}, 0, item.{propName}, 0, item.{propName}.Length);",
-            _ => $"record.SetValue({ord}, item.{propName});",
+            return $"record.SetValue({ord}, item.{propName});";
+        }
+
+        return spec.ValueKind switch
+        {
+            SqlServerTvpValueKind.Char => $"record.SetString({ord}, item.{propName}.ToString());",
+            SqlServerTvpValueKind.DateOnly => $"record.SetDateTime({ord}, item.{propName}.ToDateTime(TimeOnly.MinValue));",
+            SqlServerTvpValueKind.TimeOnly => $"record.SetTimeSpan({ord}, item.{propName}.ToTimeSpan());",
+            SqlServerTvpValueKind.ByteArray => $"record.SetBytes({ord}, 0, item.{propName}, 0, item.{propName}.Length);",
+            _ => $"record.{spec.RecordSetter}({ord}, item.{propName});",
         };
+    }
 
     private static string GetSqlDbType(PropertyColumnInfo prop)
     {
-        if (!string.IsNullOrEmpty(prop.SqlType))
+        if (prop.SqlType is { Length: > 0 } sqlType)
         {
-            return MapExplicitSqlDbType(prop.SqlType!);
+            return MapExplicitSqlDbType(sqlType);
         }
 
         if (prop.IsEnum)
@@ -946,9 +951,9 @@ public static class SqlServerTvpMapperClassGenerator
             "DATETIME2" => "SqlDbType.DateTime2",
             "SMALLDATETIME" => "SqlDbType.SmallDateTime",
             "DATETIMEOFFSET" => "SqlDbType.DateTimeOffset",
-            "TIME" => "SqlDbType.Time",
+            "TIME" => SqlDbTypeTime,
             "VARCHAR" => "SqlDbType.VarChar",
-            "NVARCHAR" => "SqlDbType.NVarChar",
+            "NVARCHAR" => SqlDbTypeNVarChar,
             "CHAR" => "SqlDbType.Char",
             "NCHAR" => "SqlDbType.NChar",
             "TEXT" => "SqlDbType.Text",
@@ -959,60 +964,28 @@ public static class SqlServerTvpMapperClassGenerator
             "MONEY" => "SqlDbType.Money",
             "SMALLMONEY" => "SqlDbType.SmallMoney",
             "XML" => "SqlDbType.Xml",
-            _ => "SqlDbType.NVarChar",
+            _ => SqlDbTypeNVarChar,
         };
 
     private static string MapEnumSqlDbType(string? underlyingType) =>
-        underlyingType switch
-        {
-            "byte" or "System.Byte" => "SqlDbType.TinyInt",
-            "sbyte" or "System.SByte" => "SqlDbType.SmallInt",
-            "short" or "System.Int16" => "SqlDbType.SmallInt",
-            "ushort" or "System.UInt16" => "SqlDbType.Int",
-            "uint" or "System.UInt32" => "SqlDbType.BigInt",
-            "long" or "System.Int64" => "SqlDbType.BigInt",
-            "ulong" or "System.UInt64" => "SqlDbType.Decimal",
-            _ => "SqlDbType.Int",
-        };
+        ResolveEnumSpec(underlyingType).SqlDbType;
 
     private static string MapClrSqlDbType(string normalized) =>
-        normalized switch
-        {
-            "int" or "System.Int32" => "SqlDbType.Int",
-            "long" or "System.Int64" => "SqlDbType.BigInt",
-            "short" or "System.Int16" => "SqlDbType.SmallInt",
-            "byte" or "System.Byte" => "SqlDbType.TinyInt",
-            "sbyte" or "System.SByte" => "SqlDbType.SmallInt",
-            "ushort" or "System.UInt16" => "SqlDbType.Int",
-            "uint" or "System.UInt32" => "SqlDbType.BigInt",
-            "ulong" or "System.UInt64" => "SqlDbType.Decimal",
-            "bool" or "System.Boolean" => "SqlDbType.Bit",
-            "char" or "System.Char" => "SqlDbType.NChar",
-            "string" or "System.String" => "SqlDbType.NVarChar",
-            "decimal" or "System.Decimal" => "SqlDbType.Decimal",
-            "double" or "System.Double" => "SqlDbType.Float",
-            "float" or "System.Single" => "SqlDbType.Real",
-            "System.DateTime" => "SqlDbType.DateTime2",
-            "System.DateTimeOffset" => "SqlDbType.DateTimeOffset",
-            "System.Guid" => "SqlDbType.UniqueIdentifier",
-            "byte[]" or "System.Byte[]" => "SqlDbType.VarBinary",
-            "System.TimeSpan" => "SqlDbType.Time",
-            "System.DateOnly" or "DateOnly" => "SqlDbType.Date",
-            "System.TimeOnly" or "TimeOnly" => "SqlDbType.Time",
-            _ => "SqlDbType.NVarChar",
-        };
+        ClrTypes.TryGetValue(normalized, out var spec) ? spec.SqlDbType : SqlDbTypeNVarChar;
 
     private static string GetSqlMetaDataConstructor(PropertyColumnInfo prop, string sqlDbType)
     {
         var columnName = prop.ColumnName ?? prop.PropertyName;
         var normalized = NormalizeBaseType(prop.PropertyType);
 
-        if (normalized is "char" or "System.Char" && string.IsNullOrEmpty(prop.SqlType))
+        if (ClrTypes.TryGetValue(normalized, out var spec) &&
+            spec.ValueKind == SqlServerTvpValueKind.Char &&
+            string.IsNullOrEmpty(prop.SqlType))
         {
             return $"new SqlMetaData(\"{columnName}\", SqlDbType.NChar, 1)";
         }
 
-        if (sqlDbType is "SqlDbType.NVarChar" or "SqlDbType.VarChar" or "SqlDbType.NChar" or "SqlDbType.Char")
+        if (sqlDbType is SqlDbTypeNVarChar or "SqlDbType.VarChar" or "SqlDbType.NChar" or "SqlDbType.Char")
         {
             var length = prop.Length == -2 ? 4000 : prop.Length;
             return $"new SqlMetaData(\"{columnName}\", {sqlDbType}, {length.ToString(CultureInfo.InvariantCulture)})";
@@ -1029,7 +1002,7 @@ public static class SqlServerTvpMapperClassGenerator
             return $"new SqlMetaData(\"{columnName}\", {sqlDbType}, {prop.Precision.ToString(CultureInfo.InvariantCulture)}, {prop.Scale.ToString(CultureInfo.InvariantCulture)})";
         }
 
-        if (sqlDbType is "SqlDbType.DateTime2" or "SqlDbType.DateTimeOffset" or "SqlDbType.Time")
+        if (sqlDbType is "SqlDbType.DateTime2" or "SqlDbType.DateTimeOffset" or SqlDbTypeTime)
         {
             return $"new SqlMetaData(\"{columnName}\", {sqlDbType}, 0, {prop.DateTimePrecision.ToString(CultureInfo.InvariantCulture)})";
         }
@@ -1044,46 +1017,13 @@ public static class SqlServerTvpMapperClassGenerator
             return GetEnumSqlClrCast(prop.EnumUnderlyingType);
         }
 
-        var normalized = NormalizeBaseType(prop.PropertyType);
-        return normalized switch
-        {
-            "int" or "System.Int32" => "int",
-            "long" or "System.Int64" => "long",
-            "short" or "System.Int16" => "short",
-            "byte" or "System.Byte" => "byte",
-            "sbyte" or "System.SByte" => "short",
-            "ushort" or "System.UInt16" => "int",
-            "uint" or "System.UInt32" => "long",
-            "ulong" or "System.UInt64" => "decimal",
-            "bool" or "System.Boolean" => "bool",
-            "char" or "System.Char" => "string",
-            "string" or "System.String" => "string",
-            "decimal" or "System.Decimal" => "decimal",
-            "double" or "System.Double" => "double",
-            "float" or "System.Single" => "float",
-            "System.DateTime" => "DateTime",
-            "System.DateTimeOffset" => "DateTimeOffset",
-            "System.Guid" => "Guid",
-            "System.TimeSpan" => "TimeSpan",
-            "System.DateOnly" or "DateOnly" => "DateTime",
-            "System.TimeOnly" or "TimeOnly" => "TimeSpan",
-            "byte[]" or "System.Byte[]" => "byte[]",
-            _ => "object",
-        };
+        return ClrTypes.TryGetValue(NormalizeBaseType(prop.PropertyType), out var spec)
+            ? spec.DataReaderFieldType
+            : "object";
     }
 
     private static string GetEnumSqlClrCast(string? underlyingType) =>
-        underlyingType switch
-        {
-            "byte" or "System.Byte" => "byte",
-            "sbyte" or "System.SByte" => "short",
-            "short" or "System.Int16" => "short",
-            "ushort" or "System.UInt16" => "int",
-            "uint" or "System.UInt32" => "long",
-            "long" or "System.Int64" => "long",
-            "ulong" or "System.UInt64" => "decimal",
-            _ => "int",
-        };
+        ResolveEnumSpec(underlyingType).DataReaderFieldType;
 
     private static string NormalizeBaseType(string propertyType)
     {

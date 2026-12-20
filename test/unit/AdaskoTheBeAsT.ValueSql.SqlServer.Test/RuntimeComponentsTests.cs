@@ -38,13 +38,14 @@ public sealed class RuntimeComponentsTests
     [Fact]
     public void ValueSqlStringCache_ShouldDeduplicateStrings_AndHandleEdgeCases()
     {
+        const string category = "Electronics";
         using var cache = new ValueSqlStringCache();
 
-        var firstSpan = cache.GetOrAdd("Electronics".AsSpan());
-        var secondSpan = cache.GetOrAdd("Electronics".AsSpan());
+        var firstSpan = cache.GetOrAdd(category.AsSpan());
+        var secondSpan = cache.GetOrAdd(category.AsSpan());
         ReferenceEquals(firstSpan, secondSpan).Should().BeTrue();
 
-        var freshCopy = new string("Electronics".ToCharArray());
+        var freshCopy = new string(category.ToCharArray());
         var deduped = cache.GetOrAdd(freshCopy);
         ReferenceEquals(firstSpan, deduped).Should().BeTrue();
 
@@ -57,7 +58,7 @@ public sealed class RuntimeComponentsTests
         ReferenceEquals(cache.GetOrAdd(longCopy), longCopy).Should().BeTrue();
 
         cache.Clear();
-        var afterClear = new string("Electronics".ToCharArray());
+        var afterClear = new string(category.ToCharArray());
         ReferenceEquals(cache.GetOrAdd(afterClear), afterClear).Should().BeTrue();
     }
 
@@ -66,12 +67,12 @@ public sealed class RuntimeComponentsTests
     {
         var act = static () =>
         {
-#pragma warning disable IDISP016, IDISP017 // Intentionally verifying Dispose idempotency
+#pragma warning disable IDISP016, IDISP017, S3966 // Intentionally verifying Dispose idempotency
             var cache = new ValueSqlStringCache();
             cache.GetOrAdd("SampleValue");
             cache.Dispose();
             cache.Dispose();
-#pragma warning restore IDISP016, IDISP017
+#pragma warning restore IDISP016, IDISP017, S3966
         };
 
         act.Should().NotThrow();
@@ -93,7 +94,8 @@ public sealed class RuntimeComponentsTests
         buffer.ToArray().Should().Equal("alpha", "beta", "gamma", "delta", "epsilon");
         buffer.ToList().Should().Equal("alpha", "beta", "gamma", "delta", "epsilon");
 
-        var backingArray = buffer.GetArraySegment().Array!;
+        var backingArray = buffer.GetArraySegment().Array;
+        Assert.NotNull(backingArray);
         buffer.Reset();
 
         buffer.Count.Should().Be(0);
@@ -127,9 +129,9 @@ public sealed class RuntimeComponentsTests
         rented.Span.IsEmpty.Should().BeTrue();
         rented.Memory.IsEmpty.Should().BeTrue();
         rented.ToArray().Should().BeEmpty();
-#pragma warning disable IDISP016 // Intentionally verifying default struct Dispose idempotency
+#pragma warning disable IDISP016, S3966 // Intentionally verifying default struct Dispose idempotency
         rented.Dispose();
         rented.Dispose();
-#pragma warning restore IDISP016
+#pragma warning restore IDISP016, S3966
     }
 }

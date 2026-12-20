@@ -75,7 +75,9 @@ public sealed class DatabaseSetup : IAsyncDisposable
             "Electronics", "Clothing", "Food", "Books", "Sports",
             "Home", "Garden", "Toys", "Health", "Beauty",
         };
+#pragma warning disable S2245 // Deterministic seed for reproducible benchmark data; not security-sensitive
         var random = new Random(42);
+#pragma warning restore S2245
         var now = DateTime.UtcNow;
         var items = new List<Product>(RecordCount);
 

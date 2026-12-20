@@ -11,6 +11,14 @@ namespace AdaskoTheBeAsT.ValueSql.SqlServer;
 /// </summary>
 public static class SqlServerTvpScriptGenerator
 {
+    private const string SqlBegin = "BEGIN";
+    private const string XmlSummaryStart = "    /// <summary>";
+    private const string XmlSummaryEnd = "    /// </summary>";
+    private const string BlockOpenBrace = "        {";
+    private const string BlockCloseBrace = "        }";
+
+    private static readonly Dictionary<string, string> FixedSqlColumnDefinitions = CreateFixedSqlColumnDefinitions();
+
     /// <summary>
     /// Generates a complete SQL migration script for a TVP.
     /// </summary>
@@ -165,7 +173,7 @@ public static class SqlServerTvpScriptGenerator
     {
         sb.AppendLine("-- Check if type exists and get current definition hash");
         sb.AppendLine($"IF TYPE_ID('[{schemaName}].[{typeName}]') IS NOT NULL");
-        sb.AppendLine("BEGIN");
+        sb.AppendLine(SqlBegin);
         sb.AppendLine("    SET @TypeExists = 1;");
         sb.AppendLine("    ");
         sb.AppendLine("    -- Compute hash of current column definitions");
@@ -192,7 +200,7 @@ public static class SqlServerTvpScriptGenerator
     {
         sb.AppendLine("-- Drop type if hash is different (schema changed)");
         sb.AppendLine("IF @TypeExists = 1 AND @CurrentHash <> @ExpectedHash");
-        sb.AppendLine("BEGIN");
+        sb.AppendLine(SqlBegin);
         sb.AppendLine($"    PRINT 'TVP [{schemaName}].[{typeName}] schema changed. Dropping...';");
         sb.AppendLine("    ");
         sb.AppendLine("    -- Check if type is in use");
@@ -221,7 +229,7 @@ public static class SqlServerTvpScriptGenerator
     {
         sb.AppendLine("-- Create type if it doesn't exist");
         sb.AppendLine("IF @TypeExists = 0");
-        sb.AppendLine("BEGIN");
+        sb.AppendLine(SqlBegin);
         sb.AppendLine($"    PRINT 'Creating TVP [{schemaName}].[{typeName}]...';");
         sb.AppendLine("    ");
         sb.AppendLine($"    CREATE TYPE [{schemaName}].[{typeName}] AS TABLE");
@@ -243,7 +251,7 @@ public static class SqlServerTvpScriptGenerator
         sb.AppendLine($"    PRINT 'TVP [{schemaName}].[{typeName}] created successfully.';");
         sb.AppendLine("END");
         sb.AppendLine("ELSE IF @CurrentHash = @ExpectedHash");
-        sb.AppendLine("BEGIN");
+        sb.AppendLine(SqlBegin);
         sb.AppendLine($"    PRINT 'TVP [{schemaName}].[{typeName}] already exists and is up to date.';");
         sb.AppendLine("END");
     }
@@ -256,9 +264,9 @@ public static class SqlServerTvpScriptGenerator
 
     private static void GenerateExpectedColumnsArray(StringBuilder sb, IList<PropertyColumnInfo> columns)
     {
-        sb.AppendLine("    /// <summary>");
+        sb.AppendLine(XmlSummaryStart);
         sb.AppendLine("    /// Expected column definitions for validation.");
-        sb.AppendLine("    /// </summary>");
+        sb.AppendLine(XmlSummaryEnd);
         sb.AppendLine("    public static readonly (string Name, string SqlType, bool IsNullable)[] ExpectedColumns =");
         sb.AppendLine("    [");
 
@@ -279,9 +287,9 @@ public static class SqlServerTvpScriptGenerator
 
     private static void GenerateExistsMethod(StringBuilder sb, string schemaName, string typeName)
     {
-        sb.AppendLine("    /// <summary>");
+        sb.AppendLine(XmlSummaryStart);
         sb.AppendLine("    /// Checks if the TVP type exists in the database.");
-        sb.AppendLine("    /// </summary>");
+        sb.AppendLine(XmlSummaryEnd);
         sb.AppendLine("    public static async Task<bool> ExistsAsync(SqlConnection connection, CancellationToken ct = default)");
         sb.AppendLine("    {");
         sb.AppendLine("        await using var cmd = connection.CreateCommand();");
@@ -300,9 +308,9 @@ public static class SqlServerTvpScriptGenerator
 
     private static void GenerateValidateAsyncSignature(StringBuilder sb)
     {
-        sb.AppendLine("    /// <summary>");
+        sb.AppendLine(XmlSummaryStart);
         sb.AppendLine("    /// Validates that the TVP exists and matches expected schema.");
-        sb.AppendLine("    /// </summary>");
+        sb.AppendLine(XmlSummaryEnd);
         sb.AppendLine("    /// <returns>Tuple of (exists, isValid, errorMessage).</returns>");
         sb.AppendLine("    public static async Task<(bool Exists, bool IsValid, string? Error)> ValidateAsync(");
         sb.AppendLine("        SqlConnection connection,");
@@ -321,9 +329,9 @@ public static class SqlServerTvpScriptGenerator
     {
         sb.AppendLine("        var exists = await ExistsAsync(connection, ct).ConfigureAwait(false);");
         sb.AppendLine("        if (!exists)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine($"            return (false, false, \"TVP type '[{schemaName}].[{typeName}]' does not exist.\");");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
     }
 
@@ -343,28 +351,28 @@ public static class SqlServerTvpScriptGenerator
         sb.AppendLine("        var dbColumns = new List<(string Name, string Type, bool IsNullable)>();");
         sb.AppendLine("        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);");
         sb.AppendLine("        while (await reader.ReadAsync(ct).ConfigureAwait(false))");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            dbColumns.Add((reader.GetString(0), reader.GetString(1), reader.GetBoolean(5)));");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
     }
 
     private static void GenerateValidateComparison(StringBuilder sb)
     {
         sb.AppendLine("        if (dbColumns.Count != ExpectedColumns.Length)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            return (true, false, $\"Column count mismatch. Expected {ExpectedColumns.Length}, found {dbColumns.Count}.\");");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        for (var i = 0; i < ExpectedColumns.Length; i++)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            var expected = ExpectedColumns[i];");
         sb.AppendLine("            var actual = dbColumns[i];");
         sb.AppendLine("            if (!string.Equals(expected.Name, actual.Name, StringComparison.OrdinalIgnoreCase))");
         sb.AppendLine("            {");
         sb.AppendLine("                return (true, false, $\"Column {i} name mismatch. Expected '{expected.Name}', found '{actual.Name}'.\");");
         sb.AppendLine("            }");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        return (true, true, null);");
         sb.AppendLine("    }");
@@ -373,18 +381,18 @@ public static class SqlServerTvpScriptGenerator
 
     private static void GenerateValidateSyncMethod(StringBuilder sb, string schemaName, string typeName)
     {
-        sb.AppendLine("    /// <summary>");
+        sb.AppendLine(XmlSummaryStart);
         sb.AppendLine("    /// Validates that the TVP exists and matches expected schema (synchronous).");
-        sb.AppendLine("    /// </summary>");
+        sb.AppendLine(XmlSummaryEnd);
         sb.AppendLine("    public static (bool Exists, bool IsValid, string? Error) Validate(SqlConnection connection)");
         sb.AppendLine("    {");
         sb.AppendLine("        using var cmd = connection.CreateCommand();");
         sb.AppendLine($"        cmd.CommandText = \"SELECT CASE WHEN TYPE_ID('[{schemaName}].[{typeName}]') IS NOT NULL THEN 1 ELSE 0 END\";");
         sb.AppendLine("        var exists = Convert.ToInt32(cmd.ExecuteScalar()) == 1;");
         sb.AppendLine("        if (!exists)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine($"            return (false, false, \"TVP type '[{schemaName}].[{typeName}]' does not exist.\");");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        return (true, true, null); // Simplified sync validation");
         sb.AppendLine("    }");
@@ -395,9 +403,9 @@ public static class SqlServerTvpScriptGenerator
     {
         var hash = ComputeDefinitionHash(columns);
 
-        sb.AppendLine("    /// <summary>");
+        sb.AppendLine(XmlSummaryStart);
         sb.AppendLine("    /// Gets the expected schema hash for this TVP definition.");
-        sb.AppendLine("    /// </summary>");
+        sb.AppendLine(XmlSummaryEnd);
         sb.AppendLine($"    public static string ExpectedHash => \"{hash}\";");
     }
 
@@ -448,32 +456,46 @@ public static class SqlServerTvpScriptGenerator
             : baseType;
     }
 
+    private static Dictionary<string, string> CreateFixedSqlColumnDefinitions()
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        AddSqlAliases(map, "INT", "int", "System.Int32", "ushort", "System.UInt16");
+        AddSqlAliases(map, "BIGINT", "long", "System.Int64", "uint", "System.UInt32");
+        AddSqlAliases(map, "SMALLINT", "short", "System.Int16", "sbyte", "System.SByte");
+        AddSqlAliases(map, "TINYINT", "byte", "System.Byte");
+        AddSqlAliases(map, "DECIMAL(20,0)", "ulong", "System.UInt64");
+        AddSqlAliases(map, "BIT", "bool", "System.Boolean");
+        AddSqlAliases(map, "FLOAT", "double", "System.Double");
+        AddSqlAliases(map, "REAL", "float", "System.Single");
+        AddSqlAliases(map, "UNIQUEIDENTIFIER", "System.Guid");
+        AddSqlAliases(map, "DATE", "System.DateOnly", "DateOnly");
+        return map;
+    }
+
+    private static void AddSqlAliases(Dictionary<string, string> map, string sqlType, params string[] aliases)
+    {
+        for (var i = 0; i < aliases.Length; i++)
+        {
+            map[aliases[i]] = sqlType;
+        }
+    }
+
     private static string GetSqlColumnDefinition(PropertyColumnInfo col)
     {
         var baseType = NormalizeBaseType(col.PropertyType);
+        if (FixedSqlColumnDefinitions.TryGetValue(baseType, out var fixedDefinition))
+        {
+            return fixedDefinition;
+        }
 
         return baseType switch
         {
-            "int" or "System.Int32" => "INT",
-            "long" or "System.Int64" => "BIGINT",
-            "short" or "System.Int16" => "SMALLINT",
-            "byte" or "System.Byte" => "TINYINT",
-            "sbyte" or "System.SByte" => "SMALLINT",
-            "ushort" or "System.UInt16" => "INT",
-            "uint" or "System.UInt32" => "BIGINT",
-            "ulong" or "System.UInt64" => "DECIMAL(20,0)",
-            "bool" or "System.Boolean" => "BIT",
             "string" or "System.String" => GetStringType(col),
             "decimal" or "System.Decimal" => $"DECIMAL({col.Precision},{col.Scale})",
-            "double" or "System.Double" => "FLOAT",
-            "float" or "System.Single" => "REAL",
             "System.DateTime" => GetDateTimeType(col),
             "System.DateTimeOffset" => $"DATETIMEOFFSET({col.DateTimePrecision})",
-            "System.Guid" => "UNIQUEIDENTIFIER",
             "byte[]" or "System.Byte[]" => GetBinaryType(col),
-            "System.TimeSpan" => $"TIME({col.DateTimePrecision})",
-            "System.DateOnly" or "DateOnly" => "DATE",
-            "System.TimeOnly" or "TimeOnly" => $"TIME({col.DateTimePrecision})",
+            "System.TimeSpan" or "System.TimeOnly" or "TimeOnly" => $"TIME({col.DateTimePrecision})",
             _ => "NVARCHAR(MAX)",
         };
     }
@@ -530,9 +552,9 @@ public static class SqlServerTvpScriptGenerator
 
     private static string GetDateTimeType(PropertyColumnInfo col)
     {
-        if (!string.IsNullOrEmpty(col.SqlType))
+        if (col.SqlType is { Length: > 0 } sqlType)
         {
-            return col.SqlType!.ToUpperInvariant() switch
+            return sqlType.ToUpperInvariant() switch
             {
                 "DATE" => "DATE",
                 "DATETIME" => "DATETIME",

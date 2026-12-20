@@ -5,6 +5,7 @@ namespace AdaskoTheBeAsT.ValueSql.SourceGenerator;
 /// </summary>
 public sealed record TvpTypeInfo
 {
+#pragma warning disable S107 // Flat cacheable incremental-generator model preserves public constructor contract
     public TvpTypeInfo(
         string namespaceName,
         string className,
@@ -16,6 +17,7 @@ public sealed record TvpTypeInfo
         int generationMode,
         bool generateValidator,
         EquatableArray<PropertyColumnInfo> properties)
+#pragma warning restore S107
     {
         NamespaceName = namespaceName;
         ClassName = className;
@@ -43,6 +45,7 @@ public sealed record TvpTypeInfo
 
     public string? Schema { get; }
 
+#pragma warning disable S2325 // SonarCloud false positive on record expression-bodied properties accessing instance members
     public string FullSqlTypeName => string.IsNullOrEmpty(Schema) ? SqlTypeName : $"{Schema}.{SqlTypeName}";
 
     public string MapperName => $"{PrefixName}TvpMapper";
@@ -50,6 +53,7 @@ public sealed record TvpTypeInfo
     public string DataReaderName => $"{PrefixName}TvpDataReader";
 
     public string ValidatorName => $"{PrefixName}TvpValidator";
+#pragma warning restore S2325
 
     public int GenerationMode { get; }
 

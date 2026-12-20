@@ -18,8 +18,8 @@ public sealed record MapperTypeInfo
         NamespaceName = namespaceName;
         ClassName = className;
         Properties = properties;
-        TypeReference = string.IsNullOrEmpty(typeReference) ? className : typeReference!;
-        MapperName = string.IsNullOrEmpty(mapperName) ? $"{className}Mapper" : mapperName!;
+        TypeReference = typeReference is { Length: > 0 } ? typeReference : className;
+        MapperName = mapperName is { Length: > 0 } ? mapperName : $"{className}Mapper";
         IsPublic = isPublic;
     }
 

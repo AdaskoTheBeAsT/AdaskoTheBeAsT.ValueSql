@@ -21,8 +21,8 @@ public class QueryBenchmarks
     private const CommandBehavior SingleRowBehavior = CommandBehavior.SequentialAccess | CommandBehavior.SingleResult | CommandBehavior.SingleRow;
 
     private DatabaseSetup? _setup;
-    private string _connectionString = null!;
-    private DbContextOptions<ProductDbContext> _dbContextOptions = null!;
+    private string _connectionString = string.Empty;
+    private DbContextOptions<ProductDbContext> _dbContextOptions = new DbContextOptions<ProductDbContext>();
 
     [GlobalSetup]
     public async Task SetupAsync()

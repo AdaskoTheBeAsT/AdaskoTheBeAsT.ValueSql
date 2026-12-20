@@ -15,11 +15,11 @@ public class RuntimeMicroBenchmarks
 {
     private const int RowCount = 1000;
 
-    private List<Product> _productList = null!;
-    private Product[] _productArray = null!;
-    private IEnumerable<Product> _productEnumerable = null!;
-    private char[][] _categoryChars = null!;
-    private ArrayBuffer<ProductStruct> _arrayBuffer = null!;
+    private List<Product> _productList = [];
+    private Product[] _productArray = [];
+    private IEnumerable<Product> _productEnumerable = [];
+    private char[][] _categoryChars = [];
+    private ArrayBuffer<ProductStruct> _arrayBuffer = new(0);
 
     [GlobalSetup]
     public void Setup()

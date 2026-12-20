@@ -38,12 +38,17 @@ public abstract class ValueSqlSourceGeneratorBase
                 ValueSqlMapperAttributeMetadataName,
                 predicate: static (node, _) => node is TypeDeclarationSyntax,
                 transform: static (ctx, token) => ExtractMapperType(ctx, token))
-            .Where(static m => m is not null)
-            .Select(static (m, _) => m!);
+            .Where(static m => m is not null);
 
         context.RegisterSourceOutput(
             mapperTypes,
-            (spc, mapperType) => _sourceGeneratorHelper.GenerateMapper(spc, mapperType));
+            (spc, mapperType) =>
+            {
+                if (mapperType is not null)
+                {
+                    _sourceGeneratorHelper.GenerateMapper(spc, mapperType);
+                }
+            });
 
         context.RegisterSourceOutput(
             optionsProvider,
@@ -72,8 +77,8 @@ public abstract class ValueSqlSourceGeneratorBase
             return typeSymbol.Name;
         }
 
-        var parts = new List<string>();
-        for (var current = typeSymbol; current is not null; current = current.ContainingType)
+        var parts = new List<string> { typeSymbol.Name };
+        for (var current = typeSymbol.ContainingType; current is not null; current = current.ContainingType)
         {
             parts.Add(current.Name);
         }
@@ -233,7 +238,10 @@ public abstract class ValueSqlSourceGeneratorBase
         foreach (var prop in properties)
         {
             IParameterSymbol? matchedParam = null;
-            paramLookup?.TryGetValue(prop.Name, out matchedParam);
+            if (paramLookup is not null)
+            {
+                paramLookup.TryGetValue(prop.Name, out matchedParam);
+            }
 
             if (ignoreAttributeSymbol is not null &&
                 (HasAttribute(prop, ignoreAttributeSymbol) ||
@@ -260,6 +268,20 @@ public abstract class ValueSqlSourceGeneratorBase
 
     private static List<IPropertySymbol> CollectInheritedPublicProperties(INamedTypeSymbol typeSymbol)
     {
+        var hierarchy = CollectTypeHierarchy(typeSymbol);
+        var ordered = new List<IPropertySymbol>();
+        var indexByName = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        foreach (var type in hierarchy)
+        {
+            AddDeclaredPublicProperties(type, ordered, indexByName);
+        }
+
+        return ordered;
+    }
+
+    private static List<INamedTypeSymbol> CollectTypeHierarchy(INamedTypeSymbol typeSymbol)
+    {
         var hierarchy = new List<INamedTypeSymbol>();
         for (var current = typeSymbol;
              current is not null && current.SpecialType != SpecialType.System_Object && current.SpecialType != SpecialType.System_ValueType;
@@ -269,42 +291,41 @@ public abstract class ValueSqlSourceGeneratorBase
         }
 
         hierarchy.Reverse();
+        return hierarchy;
+    }
 
-        var ordered = new List<IPropertySymbol>();
-        var indexByName = new Dictionary<string, int>(StringComparer.Ordinal);
-
-        foreach (var type in hierarchy)
+    private static void AddDeclaredPublicProperties(
+        INamedTypeSymbol type,
+        List<IPropertySymbol> ordered,
+        Dictionary<string, int> indexByName)
+    {
+        foreach (var member in type.GetMembers())
         {
-            foreach (var member in type.GetMembers())
+            if (member is not IPropertySymbol prop || !IsMappablePublicProperty(prop))
             {
-                if (member is not IPropertySymbol prop)
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                if (prop.DeclaredAccessibility != Accessibility.Public || prop.IsStatic || prop.IsIndexer)
-                {
-                    continue;
-                }
-
-                if (prop.IsImplicitlyDeclared && string.Equals(prop.Name, "EqualityContract", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                if (indexByName.TryGetValue(prop.Name, out var existingIndex))
-                {
-                    ordered[existingIndex] = prop;
-                }
-                else
-                {
-                    indexByName[prop.Name] = ordered.Count;
-                    ordered.Add(prop);
-                }
+            if (indexByName.TryGetValue(prop.Name, out var existingIndex))
+            {
+                ordered[existingIndex] = prop;
+            }
+            else
+            {
+                indexByName[prop.Name] = ordered.Count;
+                ordered.Add(prop);
             }
         }
+    }
 
-        return ordered;
+    private static bool IsMappablePublicProperty(IPropertySymbol prop)
+    {
+        if (prop.DeclaredAccessibility != Accessibility.Public || prop.IsStatic || prop.IsIndexer)
+        {
+            return false;
+        }
+
+        return !(prop.IsImplicitlyDeclared && string.Equals(prop.Name, "EqualityContract", StringComparison.Ordinal));
     }
 
     private static Dictionary<string, IPropertySymbol> BuildPropertyLookup(List<IPropertySymbol> properties)

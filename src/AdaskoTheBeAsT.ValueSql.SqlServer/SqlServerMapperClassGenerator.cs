@@ -10,86 +10,15 @@ public sealed class SqlServerMapperClassGenerator
     : MapperClassGeneratorBase
 {
     private const int AggressiveInliningMaxColumns = 8;
+    private const string MemberOpenBrace = "    {";
+    private const string MemberCloseBrace = "    }";
+    private const string BlockOpenBrace = "        {";
+    private const string BlockCloseBrace = "        }";
+    private const string MethodImplAggressiveOptimization = "    [MethodImpl(MethodImplOptions.AggressiveOptimization)]";
+    private const string SkipLocalsInitAttribute = "    [SkipLocalsInit]";
+    private const string UsingStringCacheStatement = "        using var stringCache = new ValueSqlStringCache();";
 
-#pragma warning disable MA0109 // netstandard2.0 doesn't support collection expressions
-    private static readonly Dictionary<string, string> TypeToReaderMethod = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["bool"] = "GetBoolean",
-        ["System.Boolean"] = "GetBoolean",
-        ["byte"] = "GetByte",
-        ["System.Byte"] = "GetByte",
-        ["short"] = "GetInt16",
-        ["System.Int16"] = "GetInt16",
-        ["int"] = "GetInt32",
-        ["System.Int32"] = "GetInt32",
-        ["long"] = "GetInt64",
-        ["System.Int64"] = "GetInt64",
-        ["float"] = "GetFloat",
-        ["System.Single"] = "GetFloat",
-        ["double"] = "GetDouble",
-        ["System.Double"] = "GetDouble",
-        ["decimal"] = "GetDecimal",
-        ["System.Decimal"] = "GetDecimal",
-        ["string"] = "GetString",
-        ["System.String"] = "GetString",
-        ["System.DateTime"] = "GetDateTime",
-        ["System.Guid"] = "GetGuid",
-    };
-
-    private static readonly Dictionary<string, string> TypeToFastMethod = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["bool"] = "GetBooleanFast",
-        ["System.Boolean"] = "GetBooleanFast",
-        ["byte"] = "GetByte",
-        ["System.Byte"] = "GetByte",
-        ["short"] = "GetInt16",
-        ["System.Int16"] = "GetInt16",
-        ["int"] = "GetInt32Fast",
-        ["System.Int32"] = "GetInt32Fast",
-        ["long"] = "GetInt64Fast",
-        ["System.Int64"] = "GetInt64Fast",
-        ["float"] = "GetFloat",
-        ["System.Single"] = "GetFloat",
-        ["double"] = "GetDoubleFast",
-        ["System.Double"] = "GetDoubleFast",
-        ["decimal"] = "GetDecimalFast",
-        ["System.Decimal"] = "GetDecimalFast",
-        ["string"] = "GetStringFast",
-        ["System.String"] = "GetStringFast",
-        ["System.DateTime"] = "GetDateTimeFast",
-        ["System.Guid"] = "GetGuidFast",
-        ["System.DateTimeOffset"] = "GetDateTimeOffset",
-        ["System.TimeSpan"] = "GetTimeSpan",
-        ["System.DateOnly"] = "GetFieldValue<global::System.DateOnly>",
-        ["System.TimeOnly"] = "GetFieldValue<global::System.TimeOnly>",
-    };
-
-    private static readonly Dictionary<string, string> TypeToNullableFastMethod = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["bool"] = "GetNullableBoolean",
-        ["System.Boolean"] = "GetNullableBoolean",
-        ["byte"] = "GetNullableByte",
-        ["System.Byte"] = "GetNullableByte",
-        ["short"] = "GetNullableInt16",
-        ["System.Int16"] = "GetNullableInt16",
-        ["int"] = "GetNullableInt32",
-        ["System.Int32"] = "GetNullableInt32",
-        ["long"] = "GetNullableInt64",
-        ["System.Int64"] = "GetNullableInt64",
-        ["float"] = "GetNullableSingle",
-        ["System.Single"] = "GetNullableSingle",
-        ["double"] = "GetNullableDouble",
-        ["System.Double"] = "GetNullableDouble",
-        ["decimal"] = "GetNullableDecimal",
-        ["System.Decimal"] = "GetNullableDecimal",
-        ["string"] = "GetNullableString",
-        ["System.String"] = "GetNullableString",
-        ["System.DateTime"] = "GetNullableDateTime",
-        ["System.Guid"] = "GetNullableGuid",
-        ["System.DateTimeOffset"] = "GetNullableDateTimeOffset",
-        ["System.TimeSpan"] = "GetNullableTimeSpan",
-    };
-#pragma warning restore MA0109
+    private static readonly Dictionary<string, SqlServerMapperTypeSpec> TypeSpecs = CreateTypeSpecs();
 
     protected override void GenerateHeader(StringBuilder sb)
     {
@@ -165,9 +94,9 @@ public sealed class SqlServerMapperClassGenerator
         sb.AppendLine("{");
         sb.AppendLine("    [ModuleInitializer]");
         sb.AppendLine("    internal static void Register()");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine($"        ValueSqlMapperRegistry<{mapperType.TypeReference}>.Register(default({mapperType.MapperName}));");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
         sb.AppendLine("}");
     }
 
@@ -175,19 +104,51 @@ public sealed class SqlServerMapperClassGenerator
     {
         var normalized = StripGlobalPrefix(GetBaseType(propertyType));
 
-        if (TypeToReaderMethod.TryGetValue(normalized, out var method))
+        if (TypeSpecs.TryGetValue(normalized, out var spec) && spec.ReaderMethod is not null)
         {
-            return method;
+            return spec.ReaderMethod;
         }
 
         return "GetValue";
+    }
+
+    private static Dictionary<string, SqlServerMapperTypeSpec> CreateTypeSpecs()
+    {
+        var map = new Dictionary<string, SqlServerMapperTypeSpec>(StringComparer.Ordinal);
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("bool", "GetBoolean", "GetBooleanFast", "GetNullableBoolean"), "bool", "System.Boolean");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("byte", "GetByte", "GetByte", "GetNullableByte", isEnumNullableSupported: true), "byte", "System.Byte");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("short", "GetInt16", "GetInt16", "GetNullableInt16", isEnumNullableSupported: true), "short", "System.Int16");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("int", "GetInt32", "GetInt32Fast", "GetNullableInt32", isEnumNullableSupported: true), "int", "System.Int32");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("long", "GetInt64", "GetInt64Fast", "GetNullableInt64", isEnumNullableSupported: true), "long", "System.Int64");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("float", "GetFloat", "GetFloat", "GetNullableSingle"), "float", "System.Single");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("double", "GetDouble", "GetDoubleFast", "GetNullableDouble"), "double", "System.Double");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("decimal", "GetDecimal", "GetDecimalFast", "GetNullableDecimal"), "decimal", "System.Decimal");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("string", "GetString", "GetStringFast", "GetNullableString"), "string", "System.String");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("global::System.DateTime", "GetDateTime", "GetDateTimeFast", "GetNullableDateTime"), "System.DateTime");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("global::System.Guid", "GetGuid", "GetGuidFast", "GetNullableGuid"), "System.Guid");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("global::System.DateTimeOffset", null, "GetDateTimeOffset", "GetNullableDateTimeOffset"), "System.DateTimeOffset");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("global::System.TimeSpan", null, "GetTimeSpan", "GetNullableTimeSpan"), "System.TimeSpan");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("global::System.DateOnly", null, "GetFieldValue<global::System.DateOnly>", null), "System.DateOnly");
+        RegisterTypeSpec(map, new SqlServerMapperTypeSpec("global::System.TimeOnly", null, "GetFieldValue<global::System.TimeOnly>", null), "System.TimeOnly");
+        return map;
+    }
+
+    private static void RegisterTypeSpec(
+        Dictionary<string, SqlServerMapperTypeSpec> map,
+        SqlServerMapperTypeSpec spec,
+        params string[] aliases)
+    {
+        for (var i = 0; i < aliases.Length; i++)
+        {
+            map[aliases[i]] = spec;
+        }
     }
 
     private static string GetPerRowMethodImplAttribute(int columnCount)
     {
         return columnCount <= AggressiveInliningMaxColumns
             ? "    [MethodImpl(MethodImplOptions.AggressiveInlining)]"
-            : "    [MethodImpl(MethodImplOptions.AggressiveOptimization)]";
+            : MethodImplAggressiveOptimization;
     }
 
     private static bool HasDeduplicatedStrings(IReadOnlyList<PropertyColumnInfo> properties)
@@ -210,14 +171,14 @@ public sealed class SqlServerMapperClassGenerator
         var properties = mapperType.Properties;
         sb.AppendLine(GetPerRowMethodImplAttribute(properties.Count));
         sb.AppendLine($"    public {mapperType.TypeReference} Map(IDataReader reader)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         AppendObjectConstruction(
             sb,
             "        return ",
             "        ",
             mapperType,
             static (prop, idx) => BuildLegacyAssignment(prop, GetFixedOrdinal(prop, idx)));
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateFastMapMethod(
@@ -232,16 +193,16 @@ public sealed class SqlServerMapperClassGenerator
         sb.AppendLine("    /// High-performance mapping using SqlDataReader directly with no virtual dispatch.");
         sb.AppendLine("    /// </summary>");
         sb.AppendLine(GetPerRowMethodImplAttribute(properties.Count));
-        sb.AppendLine("    [SkipLocalsInit]");
+        sb.AppendLine(SkipLocalsInitAttribute);
         sb.AppendLine($"    public {mapperType.TypeReference} MapFast(SqlDataReader reader{extraParam})");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         AppendObjectConstruction(
             sb,
             "        return ",
             "        ",
             mapperType,
             (prop, idx) => BuildFastAssignment(prop, GetFixedOrdinal(prop, idx), useStringCache));
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateMapWithOrdinalsMethod(
@@ -256,16 +217,16 @@ public sealed class SqlServerMapperClassGenerator
         sb.AppendLine("    /// Maps the current row using pre-resolved column ordinals.");
         sb.AppendLine("    /// </summary>");
         sb.AppendLine(GetPerRowMethodImplAttribute(properties.Count));
-        sb.AppendLine("    [SkipLocalsInit]");
+        sb.AppendLine(SkipLocalsInitAttribute);
         sb.AppendLine($"    public {mapperType.TypeReference} MapWithOrdinals(SqlDataReader reader, in Ordinals ordinals{extraParam})");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         AppendObjectConstruction(
             sb,
             "        return ",
             "        ",
             mapperType,
             (prop, _) => BuildFastAssignment(prop, $"ordinals.{prop.PropertyName}", useStringCache));
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateReadAllSyncMethod(
@@ -275,26 +236,26 @@ public sealed class SqlServerMapperClassGenerator
     {
         if (hasDedup)
         {
-            sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveOptimization)]");
-            sb.AppendLine("    [SkipLocalsInit]");
+            sb.AppendLine(MethodImplAggressiveOptimization);
+            sb.AppendLine(SkipLocalsInitAttribute);
             sb.AppendLine($"    public List<{mapperType.TypeReference}> ReadAllSync(SqlDataReader reader, int estimatedCount = 16)");
-            sb.AppendLine("    {");
-            sb.AppendLine("        using var stringCache = new ValueSqlStringCache();");
+            sb.AppendLine(MemberOpenBrace);
+            sb.AppendLine(UsingStringCacheStatement);
             sb.AppendLine("        return ReadAllSync(reader, stringCache, estimatedCount);");
-            sb.AppendLine("    }");
+            sb.AppendLine(MemberCloseBrace);
             sb.AppendLine();
         }
 
         var cacheParam = hasDedup ? "ValueSqlStringCache stringCache, " : string.Empty;
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveOptimization)]");
-        sb.AppendLine("    [SkipLocalsInit]");
+        sb.AppendLine(MethodImplAggressiveOptimization);
+        sb.AppendLine(SkipLocalsInitAttribute);
         sb.AppendLine($"    public List<{mapperType.TypeReference}> ReadAllSync(SqlDataReader reader, {cacheParam}int estimatedCount = 16)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         AppendDirectListFillSyncBody(
             sb,
             mapperType,
             (prop, idx) => BuildFastAssignment(prop, GetFixedOrdinal(prop, idx), hasDedup));
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateReadAllAsyncMethod(
@@ -304,22 +265,22 @@ public sealed class SqlServerMapperClassGenerator
     {
         if (hasDedup)
         {
-            sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveOptimization)]");
+            sb.AppendLine(MethodImplAggressiveOptimization);
             sb.AppendLine($"    public async ValueTask<List<{mapperType.TypeReference}>> ReadAllAsync(SqlDataReader reader, int estimatedCount = 16, CancellationToken cancellationToken = default)");
-            sb.AppendLine("    {");
-            sb.AppendLine("        using var stringCache = new ValueSqlStringCache();");
+            sb.AppendLine(MemberOpenBrace);
+            sb.AppendLine(UsingStringCacheStatement);
             sb.AppendLine("        return await ReadAllAsync(reader, stringCache, estimatedCount, cancellationToken).ConfigureAwait(false);");
-            sb.AppendLine("    }");
+            sb.AppendLine(MemberCloseBrace);
             sb.AppendLine();
         }
 
         var cacheParam = hasDedup ? "ValueSqlStringCache stringCache, " : string.Empty;
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveOptimization)]");
+        sb.AppendLine(MethodImplAggressiveOptimization);
         sb.AppendLine($"    public async ValueTask<List<{mapperType.TypeReference}>> ReadAllAsync(SqlDataReader reader, {cacheParam}int estimatedCount = 16, CancellationToken cancellationToken = default)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine($"        var list = new List<{mapperType.TypeReference}>(estimatedCount > 0 ? estimatedCount : 16);");
         sb.AppendLine("        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         AppendObjectConstruction(
             sb,
             "            list.Add(",
@@ -327,10 +288,10 @@ public sealed class SqlServerMapperClassGenerator
             mapperType,
             (prop, idx) => BuildFastAssignment(prop, GetFixedOrdinal(prop, idx), hasDedup),
             closingSuffix: ");");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        return list;");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateReadAllIntoMethod(
@@ -340,31 +301,31 @@ public sealed class SqlServerMapperClassGenerator
     {
         if (hasDedup)
         {
-            sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveOptimization)]");
-            sb.AppendLine("    [SkipLocalsInit]");
+            sb.AppendLine(MethodImplAggressiveOptimization);
+            sb.AppendLine(SkipLocalsInitAttribute);
             sb.AppendLine($"    public int ReadAllInto(SqlDataReader reader, Span<{mapperType.TypeReference}> destination)");
-            sb.AppendLine("    {");
-            sb.AppendLine("        using var stringCache = new ValueSqlStringCache();");
+            sb.AppendLine(MemberOpenBrace);
+            sb.AppendLine(UsingStringCacheStatement);
             sb.AppendLine("        return ReadAllInto(reader, destination, stringCache);");
-            sb.AppendLine("    }");
+            sb.AppendLine(MemberCloseBrace);
             sb.AppendLine();
         }
 
         var cacheParam = hasDedup ? ", ValueSqlStringCache stringCache" : string.Empty;
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveOptimization)]");
-        sb.AppendLine("    [SkipLocalsInit]");
+        sb.AppendLine(MethodImplAggressiveOptimization);
+        sb.AppendLine(SkipLocalsInitAttribute);
         sb.AppendLine($"    public int ReadAllInto(SqlDataReader reader, Span<{mapperType.TypeReference}> destination{cacheParam})");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var length = destination.Length;");
         sb.AppendLine("        if (length == 0)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            return 0;");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine($"        ref {mapperType.TypeReference} dataRef = ref MemoryMarshal.GetReference(destination);");
         sb.AppendLine("        var count = 0;");
         sb.AppendLine("        while (count < length && reader.Read())");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         AppendObjectConstruction(
             sb,
             "            Unsafe.Add(ref dataRef, (nint)(uint)count) = ",
@@ -372,10 +333,10 @@ public sealed class SqlServerMapperClassGenerator
             mapperType,
             (prop, idx) => BuildFastAssignment(prop, GetFixedOrdinal(prop, idx), hasDedup));
         sb.AppendLine("            count++;");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        return count;");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateReadAllWithOrdinalsSyncMethod(
@@ -383,20 +344,20 @@ public sealed class SqlServerMapperClassGenerator
         MapperTypeInfo mapperType,
         bool hasDedup)
     {
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveOptimization)]");
-        sb.AppendLine("    [SkipLocalsInit]");
+        sb.AppendLine(MethodImplAggressiveOptimization);
+        sb.AppendLine(SkipLocalsInitAttribute);
         sb.AppendLine($"    public List<{mapperType.TypeReference}> ReadAllWithOrdinalsSync(SqlDataReader reader, int estimatedCount = 16)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var ordinals = new Ordinals(reader);");
         sb.AppendLine("        if (ordinals.IsSequential)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            return ReadAllSync(reader, estimatedCount);");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
 
         if (hasDedup)
         {
-            sb.AppendLine("        using var stringCache = new ValueSqlStringCache();");
+            sb.AppendLine(UsingStringCacheStatement);
         }
 
         AppendHoistedOrdinals(sb, mapperType.Properties);
@@ -404,7 +365,7 @@ public sealed class SqlServerMapperClassGenerator
             sb,
             mapperType,
             (prop, idx) => BuildFastAssignment(prop, $"o{idx.ToString(CultureInfo.InvariantCulture)}", hasDedup));
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void GenerateReadAllWithOrdinalsAsyncMethod(
@@ -412,25 +373,25 @@ public sealed class SqlServerMapperClassGenerator
         MapperTypeInfo mapperType,
         bool hasDedup)
     {
-        sb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveOptimization)]");
+        sb.AppendLine(MethodImplAggressiveOptimization);
         sb.AppendLine($"    public async ValueTask<List<{mapperType.TypeReference}>> ReadAllWithOrdinalsAsync(SqlDataReader reader, int estimatedCount = 16, CancellationToken cancellationToken = default)");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var ordinals = new Ordinals(reader);");
         sb.AppendLine("        if (ordinals.IsSequential)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            return await ReadAllAsync(reader, estimatedCount, cancellationToken).ConfigureAwait(false);");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
 
         if (hasDedup)
         {
-            sb.AppendLine("        using var stringCache = new ValueSqlStringCache();");
+            sb.AppendLine(UsingStringCacheStatement);
         }
 
         AppendHoistedOrdinals(sb, mapperType.Properties);
         sb.AppendLine($"        var list = new List<{mapperType.TypeReference}>(estimatedCount > 0 ? estimatedCount : 16);");
         sb.AppendLine("        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         AppendObjectConstruction(
             sb,
             "            list.Add(",
@@ -438,10 +399,10 @@ public sealed class SqlServerMapperClassGenerator
             mapperType,
             (prop, idx) => BuildFastAssignment(prop, $"o{idx.ToString(CultureInfo.InvariantCulture)}", hasDedup),
             closingSuffix: ");");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        return list;");
-        sb.AppendLine("    }");
+        sb.AppendLine(MemberCloseBrace);
     }
 
     private static void AppendHoistedOrdinals(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
@@ -466,7 +427,7 @@ public sealed class SqlServerMapperClassGenerator
         sb.AppendLine($"        var list = new List<{mapperType.TypeReference}>(capacity);");
         sb.AppendLine("        var count = 0;");
         sb.AppendLine("        try");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            CollectionsMarshal.SetCount(list, capacity);");
         sb.AppendLine("            var span = CollectionsMarshal.AsSpan(list);");
         sb.AppendLine($"            ref {mapperType.TypeReference} dataRef = ref MemoryMarshal.GetReference(span);");
@@ -489,14 +450,14 @@ public sealed class SqlServerMapperClassGenerator
             valueBuilder);
         sb.AppendLine("                count++;");
         sb.AppendLine("            }");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine("        finally");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            if (list.Count != count)");
         sb.AppendLine("            {");
         sb.AppendLine("                CollectionsMarshal.SetCount(list, count);");
         sb.AppendLine("            }");
-        sb.AppendLine("        }");
+        sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        return list;");
     }
@@ -510,37 +471,18 @@ public sealed class SqlServerMapperClassGenerator
         string closingSuffix = ";")
     {
         var properties = mapperType.Properties;
-        var ctorProps = new List<(PropertyColumnInfo Prop, int Index)>();
-        var initProps = new List<(PropertyColumnInfo Prop, int Index)>();
-
-        for (var i = 0; i < properties.Count; i++)
-        {
-            if (properties[i].IsConstructorParameter)
-            {
-                ctorProps.Add((properties[i], i));
-            }
-            else
-            {
-                initProps.Add((properties[i], i));
-            }
-        }
-
-        if (ctorProps.Count == 0 && initProps.Count == 0)
+        if (properties.Count == 0)
         {
             sb.AppendLine($"{prefix}new {mapperType.TypeReference}(){closingSuffix}");
             return;
         }
 
+        var (ctorProps, initProps) = PartitionProperties(properties);
+
         if (ctorProps.Count > 0)
         {
             sb.AppendLine($"{prefix}new {mapperType.TypeReference}(");
-            for (var i = 0; i < ctorProps.Count; i++)
-            {
-                var (prop, idx) = ctorProps[i];
-                var comma = i < ctorProps.Count - 1 ? "," : string.Empty;
-                var rhs = valueBuilder?.Invoke(prop, idx) ?? string.Empty;
-                sb.AppendLine($"{indent}    {rhs}{comma}");
-            }
+            AppendConstructorArguments(sb, indent, ctorProps, valueBuilder);
 
             if (initProps.Count == 0)
             {
@@ -557,6 +499,52 @@ public sealed class SqlServerMapperClassGenerator
             sb.AppendLine($"{indent}{{");
         }
 
+        AppendInitializerProperties(sb, indent, initProps, valueBuilder);
+        sb.AppendLine($"{indent}}}{closingSuffix}");
+    }
+
+    private static (List<(PropertyColumnInfo Prop, int Index)> CtorProps, List<(PropertyColumnInfo Prop, int Index)> InitProps) PartitionProperties(
+        IReadOnlyList<PropertyColumnInfo> properties)
+    {
+        var ctorProps = new List<(PropertyColumnInfo Prop, int Index)>();
+        var initProps = new List<(PropertyColumnInfo Prop, int Index)>();
+
+        for (var i = 0; i < properties.Count; i++)
+        {
+            if (properties[i].IsConstructorParameter)
+            {
+                ctorProps.Add((properties[i], i));
+            }
+            else
+            {
+                initProps.Add((properties[i], i));
+            }
+        }
+
+        return (ctorProps, initProps);
+    }
+
+    private static void AppendConstructorArguments(
+        StringBuilder sb,
+        string indent,
+        List<(PropertyColumnInfo Prop, int Index)> ctorProps,
+        Func<PropertyColumnInfo, int, string> valueBuilder)
+    {
+        for (var i = 0; i < ctorProps.Count; i++)
+        {
+            var (prop, idx) = ctorProps[i];
+            var comma = i < ctorProps.Count - 1 ? "," : string.Empty;
+            var rhs = valueBuilder?.Invoke(prop, idx) ?? string.Empty;
+            sb.AppendLine($"{indent}    {rhs}{comma}");
+        }
+    }
+
+    private static void AppendInitializerProperties(
+        StringBuilder sb,
+        string indent,
+        List<(PropertyColumnInfo Prop, int Index)> initProps,
+        Func<PropertyColumnInfo, int, string> valueBuilder)
+    {
         for (var i = 0; i < initProps.Count; i++)
         {
             var (prop, idx) = initProps[i];
@@ -564,8 +552,6 @@ public sealed class SqlServerMapperClassGenerator
             var rhs = valueBuilder?.Invoke(prop, idx) ?? string.Empty;
             sb.AppendLine($"{indent}    {prop.PropertyName} = {rhs}{comma}");
         }
-
-        sb.AppendLine($"{indent}}}{closingSuffix}");
     }
 
     private static string GetFixedOrdinal(PropertyColumnInfo prop, int index)
@@ -592,17 +578,17 @@ public sealed class SqlServerMapperClassGenerator
             }
 
             var clrType = GetClrTypeName(baseType, normalized);
-            if (TypeToReaderMethod.TryGetValue(normalized, out var readerMethod))
+            if (TypeSpecs.TryGetValue(normalized, out var spec) && spec.ReaderMethod is not null)
             {
-                return $"reader.IsDBNull({ordinalExpr}) ? null : ({clrType}?)reader.{readerMethod}({ordinalExpr})";
+                return $"reader.IsDBNull({ordinalExpr}) ? null : ({clrType}?)reader.{spec.ReaderMethod}({ordinalExpr})";
             }
 
             return $"reader.IsDBNull({ordinalExpr}) ? null : ({clrType}?)reader.GetValue({ordinalExpr})";
         }
 
-        if (TypeToReaderMethod.TryGetValue(normalized, out var nonNullMethod))
+        if (TypeSpecs.TryGetValue(normalized, out var nonNullSpec) && nonNullSpec.ReaderMethod is not null)
         {
-            return $"reader.{nonNullMethod}({ordinalExpr})";
+            return $"reader.{nonNullSpec.ReaderMethod}({ordinalExpr})";
         }
 
         return $"({GetClrTypeName(baseType, normalized)})reader.GetValue({ordinalExpr})";
@@ -688,20 +674,33 @@ public sealed class SqlServerMapperClassGenerator
                 : $"reader.GetBytesFast({ordinalExpr})";
         }
 
-        if (prop.IsNullable)
-        {
-            if (TypeToNullableFastMethod.TryGetValue(normalized, out var nullableFastMethod))
-            {
-                return $"reader.{nullableFastMethod}({ordinalExpr})";
-            }
+        return prop.IsNullable
+            ? BuildNullableFastAssignment(baseType, normalized, ordinalExpr)
+            : BuildNonNullableFastAssignment(baseType, normalized, ordinalExpr);
+    }
 
-            var clrType = GetClrTypeName(baseType, normalized);
-            return $"reader.IsDBNull({ordinalExpr}) ? null : ({clrType}?)reader.GetFieldValue<{clrType}>({ordinalExpr})";
+    private static string BuildNullableFastAssignment(
+        string baseType,
+        string normalized,
+        string ordinalExpr)
+    {
+        if (TypeSpecs.TryGetValue(normalized, out var nullableSpec) && nullableSpec.NullableFastMethod is not null)
+        {
+            return $"reader.{nullableSpec.NullableFastMethod}({ordinalExpr})";
         }
 
-        if (TypeToFastMethod.TryGetValue(normalized, out var method))
+        var clrType = GetClrTypeName(baseType, normalized);
+        return $"reader.IsDBNull({ordinalExpr}) ? null : ({clrType}?)reader.GetFieldValue<{clrType}>({ordinalExpr})";
+    }
+
+    private static string BuildNonNullableFastAssignment(
+        string baseType,
+        string normalized,
+        string ordinalExpr)
+    {
+        if (TypeSpecs.TryGetValue(normalized, out var fastSpec))
         {
-            return $"reader.{method}({ordinalExpr})";
+            return $"reader.{fastSpec.FastMethod}({ordinalExpr})";
         }
 
         return $"reader.GetFieldValue<{GetClrTypeName(baseType, normalized)}>({ordinalExpr})";
@@ -730,25 +729,30 @@ public sealed class SqlServerMapperClassGenerator
 
     private static string? TryGetEnumNullableHelper(string? underlyingType)
     {
-        return underlyingType switch
+        if (underlyingType is not null &&
+            TypeSpecs.TryGetValue(underlyingType, out var spec) &&
+            spec.IsEnumNullableSupported)
         {
-            "byte" or "System.Byte" => "GetNullableByte",
-            "short" or "System.Int16" => "GetNullableInt16",
-            "int" or "System.Int32" => "GetNullableInt32",
-            "long" or "System.Int64" => "GetNullableInt64",
-            _ => null,
-        };
+            return spec.NullableFastMethod;
+        }
+
+        return null;
     }
 
     private static string GetEnumReaderMethod(string? underlyingType)
     {
+        if (underlyingType is not null &&
+            TypeSpecs.TryGetValue(underlyingType, out var spec) &&
+            spec.IsEnumNullableSupported &&
+            spec.ReaderMethod is not null)
+        {
+            return spec.ReaderMethod;
+        }
+
         return underlyingType switch
         {
             "sbyte" or "System.SByte" => "GetByte",
-            "byte" or "System.Byte" => "GetByte",
-            "short" or "System.Int16" => "GetInt16",
             "ushort" or "System.UInt16" => "GetInt16",
-            "long" or "System.Int64" => "GetInt64",
             "ulong" or "System.UInt64" => "GetInt64",
             _ => "GetInt32",
         };
@@ -756,24 +760,7 @@ public sealed class SqlServerMapperClassGenerator
 
     private static string GetClrTypeName(string baseType, string normalized)
     {
-        return normalized switch
-        {
-            "bool" or "System.Boolean" => "bool",
-            "byte" or "System.Byte" => "byte",
-            "short" or "System.Int16" => "short",
-            "int" or "System.Int32" => "int",
-            "long" or "System.Int64" => "long",
-            "float" or "System.Single" => "float",
-            "double" or "System.Double" => "double",
-            "decimal" or "System.Decimal" => "decimal",
-            "System.DateTime" => "global::System.DateTime",
-            "System.Guid" => "global::System.Guid",
-            "System.DateTimeOffset" => "global::System.DateTimeOffset",
-            "System.TimeSpan" => "global::System.TimeSpan",
-            "System.DateOnly" => "global::System.DateOnly",
-            "System.TimeOnly" => "global::System.TimeOnly",
-            _ => baseType,
-        };
+        return TypeSpecs.TryGetValue(normalized, out var spec) ? spec.ClrTypeName : baseType;
     }
 
     private static bool IsStringType(string normalized)
@@ -843,7 +830,7 @@ public sealed class SqlServerMapperClassGenerator
         sb.AppendLine("    /// column-order-independent mapping. Each instance is local and thread-safe.");
         sb.AppendLine("    /// </summary>");
         sb.AppendLine("    public readonly struct Ordinals");
-        sb.AppendLine("    {");
+        sb.AppendLine(MemberOpenBrace);
 
         foreach (var prop in properties)
         {
@@ -854,7 +841,7 @@ public sealed class SqlServerMapperClassGenerator
         sb.AppendLine();
         sb.AppendLine("        [MethodImpl(MethodImplOptions.AggressiveInlining)]");
         sb.AppendLine("        public Ordinals(SqlDataReader reader)");
-        sb.AppendLine("        {");
+        sb.AppendLine(BlockOpenBrace);
 
         foreach (var prop in properties)
         {
@@ -883,7 +870,7 @@ public sealed class SqlServerMapperClassGenerator
             sb.AppendLine(";");
         }
 
-        sb.AppendLine("        }");
-        sb.AppendLine("    }");
+        sb.AppendLine(BlockCloseBrace);
+        sb.AppendLine(MemberCloseBrace);
     }
 }

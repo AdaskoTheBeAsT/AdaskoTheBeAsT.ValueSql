@@ -28,23 +28,33 @@ public sealed class SqlServerValueSqlSourceGenerator
                 ValueSqlTvpAttributeMetadataName,
                 predicate: static (node, _) => node is TypeDeclarationSyntax,
                 transform: static (ctx, token) => ExtractTvpType(ctx, token))
-            .Where(static t => t is not null)
-            .Select(static (t, _) => t!);
+            .Where(static t => t is not null);
 
         context.RegisterSourceOutput(
             tvpTypes,
-            static (spc, tvpType) => SqlServerSourceGenerationHelper.GenerateTvp(spc, tvpType));
+            static (spc, tvpType) =>
+            {
+                if (tvpType is not null)
+                {
+                    SqlServerSourceGenerationHelper.GenerateTvp(spc, tvpType);
+                }
+            });
 
         var mergeTypes = context.SyntaxProvider.ForAttributeWithMetadataName(
                 ValueSqlMergeAttributeMetadataName,
                 predicate: static (node, _) => node is TypeDeclarationSyntax,
                 transform: static (ctx, token) => ExtractMergeType(ctx, token))
-            .Where(static m => m is not null)
-            .Select(static (m, _) => m!);
+            .Where(static m => m is not null);
 
         context.RegisterSourceOutput(
             mergeTypes,
-            static (spc, mergeType) => SqlServerSourceGenerationHelper.GenerateMerge(spc, mergeType));
+            static (spc, mergeType) =>
+            {
+                if (mergeType is not null)
+                {
+                    SqlServerSourceGenerationHelper.GenerateMerge(spc, mergeType);
+                }
+            });
     }
 
     private static TvpTypeInfo? ExtractTvpType(
@@ -297,11 +307,16 @@ public sealed class SqlServerValueSqlSourceGenerator
             return [];
         }
 
-        return constant.Values
-            .Select(static v => v.Value as string)
-            .Where(static s => !string.IsNullOrEmpty(s))
-            .Select(static s => s!)
-            .ToArray();
+        var values = new List<string>(constant.Values.Length);
+        foreach (var item in constant.Values)
+        {
+            if (item.Value is string { Length: > 0 } str)
+            {
+                values.Add(str);
+            }
+        }
+
+        return values.ToArray();
     }
 
     private struct MergeSettings

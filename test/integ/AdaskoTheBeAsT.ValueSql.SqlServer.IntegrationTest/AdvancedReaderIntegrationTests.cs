@@ -28,6 +28,8 @@ public sealed class AdvancedReaderIntegrationTests
     private const string SelectCatalogItems =
         "SELECT Id, Name, Category, Region FROM dbo.CatalogItem ORDER BY Id";
 
+    private const string FirstPersonName = "Alice";
+
     private readonly SqlServerContainerFixture _fixture;
 
     public AdvancedReaderIntegrationTests(SqlServerContainerFixture fixture)
@@ -49,7 +51,7 @@ public sealed class AdvancedReaderIntegrationTests
 
         var people = await mapper.ReadAllAsync(reader);
         people.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
-        people[0].Name.Should().Be("Alice");
+        people[0].Name.Should().Be(FirstPersonName);
         people[4].Name.Should().Be("Eve");
     }
 
@@ -108,7 +110,7 @@ public sealed class AdvancedReaderIntegrationTests
             var people = await mapper.ReadAllWithOrdinalsAsync(reader);
             people.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
             people[0].Id.Should().Be(1);
-            people[0].Name.Should().Be("Alice");
+            people[0].Name.Should().Be(FirstPersonName);
             people[1].Id.Should().Be(2);
             people[1].Nickname.Should().BeNull();
         }
@@ -138,7 +140,7 @@ public sealed class AdvancedReaderIntegrationTests
             SelectPersonStructs,
             default(PersonStructMapper));
         firstStruct.Should().NotBeNull();
-        firstStruct.Value.Name.Should().Be("Alice");
+        firstStruct.Value.Name.Should().Be(FirstPersonName);
         firstStruct.Value.IsActive.Should().BeTrue();
 
         var missingStruct = await ValueSqlReader.QueryFirstOrDefaultStructAsync<PersonStruct, PersonStructMapper>(
@@ -206,7 +208,7 @@ public sealed class AdvancedReaderIntegrationTests
             var added = await ValueSqlReader.ReadIntoBufferAsync(reader, mapper, arrayBuffer);
             added.Should().Be(SqlServerContainerFixture.SeededRowCount);
             arrayBuffer.Count.Should().Be(SqlServerContainerFixture.SeededRowCount);
-            arrayBuffer.WrittenSpan[0].Name.Should().Be("Alice");
+            arrayBuffer.WrittenSpan[0].Name.Should().Be(FirstPersonName);
         }
 
         arrayBuffer.Reset();
@@ -243,7 +245,7 @@ public sealed class AdvancedReaderIntegrationTests
                 names.Add(person.Name);
             }
 
-            names.Should().Equal("Alice", "Bob", "Cara", "Dan", "Eve");
+            names.Should().Equal(FirstPersonName, "Bob", "Cara", "Dan", "Eve");
         }
     }
 
