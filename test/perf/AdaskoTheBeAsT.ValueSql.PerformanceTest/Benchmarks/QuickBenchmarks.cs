@@ -28,10 +28,10 @@ public class QuickBenchmarks
     private const CommandBehavior FastBehavior = CommandBehavior.SequentialAccess | CommandBehavior.SingleResult;
 
     private DatabaseSetup? _setup;
-    private string _connectionString = null!;
-    private DbContextOptions<ProductDbContext> _dbContextOptions = null!;
-    private ProductStruct[] _reusableStructBuffer = null!;
-    private ArrayBuffer<ProductStruct> _reusableArrayBuffer = null!;
+    private string _connectionString = string.Empty;
+    private DbContextOptions<ProductDbContext> _dbContextOptions = new DbContextOptions<ProductDbContext>();
+    private ProductStruct[] _reusableStructBuffer = [];
+    private ArrayBuffer<ProductStruct> _reusableArrayBuffer = new(0);
 
     [GlobalSetup]
     public async Task SetupAsync()

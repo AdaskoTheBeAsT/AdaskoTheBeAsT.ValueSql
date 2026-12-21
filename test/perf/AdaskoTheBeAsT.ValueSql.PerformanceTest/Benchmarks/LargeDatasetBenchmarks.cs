@@ -22,8 +22,8 @@ public class LargeDatasetBenchmarks
     private const string Query100K = "SELECT Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products";
 
     private DatabaseSetup? _setup;
-    private string _connectionString = null!;
-    private DbContextOptions<ProductDbContext> _dbContextOptions = null!;
+    private string _connectionString = string.Empty;
+    private DbContextOptions<ProductDbContext> _dbContextOptions = new DbContextOptions<ProductDbContext>();
 
     [GlobalSetup]
     public async Task SetupAsync()

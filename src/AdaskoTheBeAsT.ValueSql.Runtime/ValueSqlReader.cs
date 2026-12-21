@@ -323,11 +323,8 @@ public static class ValueSqlReader
             connection,
             sql,
             mapper,
-            addPagingParameters: false,
-            skip: 0,
-            take: 0,
+            new PagedQueryParameters(estimatedPageSize),
             configureCommand,
-            estimatedPageSize,
             cancellationToken);
     }
 
@@ -349,11 +346,8 @@ public static class ValueSqlReader
             connection,
             sql,
             mapper,
-            addPagingParameters: true,
-            skip,
-            take,
+            new PagedQueryParameters(skip, take),
             configureCommand,
-            take,
             cancellationToken);
     }
 
@@ -374,11 +368,8 @@ public static class ValueSqlReader
             connection,
             sql,
             mapper,
-            addPagingParameters: false,
-            skip: 0,
-            take: 0,
-            configureCommand,
-            estimatedPageSize);
+            new PagedQueryParameters(estimatedPageSize),
+            configureCommand);
     }
 
     /// <summary>
@@ -399,22 +390,16 @@ public static class ValueSqlReader
             connection,
             sql,
             mapper,
-            addPagingParameters: true,
-            skip,
-            take,
-            configureCommand,
-            take);
+            new PagedQueryParameters(skip, take),
+            configureCommand);
     }
 
     private static async ValueTask<PagedResult<T>> QueryPagedCoreAsync<T, TMapper>(
         SqlConnection connection,
         string sql,
         TMapper mapper,
-        bool addPagingParameters,
-        int skip,
-        int take,
+        PagedQueryParameters paging,
         Action<SqlCommand>? configureCommand,
-        int estimatedPageSize,
         CancellationToken cancellationToken)
         where TMapper : struct, IValueSqlMapperFast<T>
     {
@@ -426,10 +411,10 @@ public static class ValueSqlReader
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
 
-        if (addPagingParameters)
+        if (paging.AddPagingParameters)
         {
-            AddInt32Parameter(command, "@skip", skip);
-            AddInt32Parameter(command, "@take", take);
+            AddInt32Parameter(command, "@skip", paging.Skip);
+            AddInt32Parameter(command, "@take", paging.Take);
         }
 
         configureCommand?.Invoke(command);
@@ -438,7 +423,7 @@ public static class ValueSqlReader
         await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken)
             .ConfigureAwait(false);
 
-        var items = await ReadAllAsync<T, TMapper>(reader, mapper, estimatedPageSize, cancellationToken)
+        var items = await ReadAllAsync<T, TMapper>(reader, mapper, paging.EstimatedPageSize, cancellationToken)
             .ConfigureAwait(false);
 
         var totalCount = 0;
@@ -456,11 +441,8 @@ public static class ValueSqlReader
         SqlConnection connection,
         string sql,
         TMapper mapper,
-        bool addPagingParameters,
-        int skip,
-        int take,
-        Action<SqlCommand>? configureCommand,
-        int estimatedPageSize)
+        in PagedQueryParameters paging,
+        Action<SqlCommand>? configureCommand)
         where TMapper : struct, IValueSqlMapperFast<T>
     {
         if (connection.State != ConnectionState.Open)
@@ -471,17 +453,17 @@ public static class ValueSqlReader
         using var command = connection.CreateCommand();
         command.CommandText = sql;
 
-        if (addPagingParameters)
+        if (paging.AddPagingParameters)
         {
-            AddInt32Parameter(command, "@skip", skip);
-            AddInt32Parameter(command, "@take", take);
+            AddInt32Parameter(command, "@skip", paging.Skip);
+            AddInt32Parameter(command, "@take", paging.Take);
         }
 
         configureCommand?.Invoke(command);
 
         using var reader = command.ExecuteReader(CommandBehavior.SequentialAccess);
 
-        var items = ReadAllSync<T, TMapper>(reader, mapper, estimatedPageSize);
+        var items = ReadAllSync<T, TMapper>(reader, mapper, paging.EstimatedPageSize);
 
         var totalCount = 0;
         if (reader.NextResult() && reader.Read())

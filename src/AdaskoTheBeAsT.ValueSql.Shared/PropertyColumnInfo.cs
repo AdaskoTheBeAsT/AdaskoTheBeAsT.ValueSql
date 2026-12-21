@@ -2,6 +2,7 @@ namespace AdaskoTheBeAsT.ValueSql.SourceGenerator;
 
 public sealed record PropertyColumnInfo
 {
+#pragma warning disable S107 // Flat cacheable incremental-generator model preserves public constructor contract
     public PropertyColumnInfo(
         string propertyName,
         string propertyType,
@@ -17,6 +18,7 @@ public sealed record PropertyColumnInfo
         string? enumUnderlyingType = null,
         bool deduplicate = false,
         bool isConstructorParameter = false)
+#pragma warning restore S107
     {
         PropertyName = propertyName;
         PropertyType = propertyType;

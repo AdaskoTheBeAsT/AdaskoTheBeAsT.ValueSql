@@ -5,6 +5,7 @@ namespace AdaskoTheBeAsT.ValueSql.SourceGenerator;
 /// </summary>
 public sealed record MergeTypeInfo
 {
+#pragma warning disable S107 // Flat cacheable incremental-generator model preserves public constructor contract
     public MergeTypeInfo(
         string namespaceName,
         string className,
@@ -27,6 +28,7 @@ public sealed record MergeTypeInfo
         bool outputInserted,
         bool outputDeleted,
         bool hasEntityMapper)
+#pragma warning restore S107
     {
         NamespaceName = namespaceName;
         ClassName = className;
@@ -61,11 +63,13 @@ public sealed record MergeTypeInfo
 
     public bool IsPublic { get; }
 
+#pragma warning disable S2325 // SonarCloud false positive on record expression-bodied properties accessing instance members
     public string TvpMapperName => $"{PrefixName}TvpMapper";
 
     public string EntityMapperName => $"{PrefixName}Mapper";
 
     public string ExtensionClassName => $"{PrefixName}MergeExtensions";
+#pragma warning restore S2325
 
     public string TargetTable { get; }
 
@@ -99,5 +103,7 @@ public sealed record MergeTypeInfo
 
     public bool HasEntityMapper { get; }
 
+#pragma warning disable S2325 // SonarCloud false positive on record expression-bodied property accessing instance members
     public bool HasOutput => OutputAction || OutputInserted || OutputDeleted;
+#pragma warning restore S2325
 }

@@ -4,7 +4,6 @@
     <File Path=".gitignore" />
     <File Path=".runsettings" />
     <File Path="AdaskoTheBeAsT.ruleset" />
-    <File Path="azure-pipelines.yml" />
     <File Path="Check-NameUniqueness-NoPrefix.ps1" />
     <File Path="Check-NameUniqueness.ps1" />
     <File Path="Check-Scalpel.ps1" />

@@ -26,7 +26,7 @@ if (isMicro)
             .WithAffinity(pCoreAffinity))
         .WithOptions(ConfigOptions.JoinSummary);
 
-    BenchmarkRunner.Run<RuntimeMicroBenchmarks>(microConfig, bdnArgs);
+    await BenchmarkRunner.RunAsync<RuntimeMicroBenchmarks>(microConfig, bdnArgs).ConfigureAwait(false);
     return;
 }
 
@@ -49,19 +49,19 @@ var config = ManualConfig.Create(DefaultConfig.Instance)
 
 if (isQuick)
 {
-    BenchmarkRunner.Run<QuickBenchmarks>(config, bdnArgs);
+    await BenchmarkRunner.RunAsync<QuickBenchmarks>(config, bdnArgs).ConfigureAwait(false);
 }
 else if (isLarge)
 {
-    BenchmarkRunner.Run<LargeDatasetBenchmarks>(config, bdnArgs);
+    await BenchmarkRunner.RunAsync<LargeDatasetBenchmarks>(config, bdnArgs).ConfigureAwait(false);
 }
 else
 {
-    BenchmarkRunner.Run(
+    await BenchmarkRunner.RunAsync(
         [
             typeof(QueryBenchmarks),
             typeof(LargeDatasetBenchmarks),
         ],
         config,
-        bdnArgs);
+        bdnArgs).ConfigureAwait(false);
 }
