@@ -36,14 +36,15 @@ public sealed class PersonMappingIntegrationTests
     [Fact]
     public async Task MapFast_ShouldMapAllColumns_WhenSelectMatchesDeclarationOrder()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = SelectRow1InOrder;
-        await using var reader = await command.ExecuteReaderAsync();
+        await using var reader = await command.ExecuteReaderAsync(ct);
 
         var mapper = default(PersonMapper);
-        var hasRow = await reader.ReadAsync();
+        var hasRow = await reader.ReadAsync(ct);
         hasRow.Should().BeTrue();
         var person = mapper.MapFast(reader);
 
@@ -53,16 +54,17 @@ public sealed class PersonMappingIntegrationTests
     [Fact]
     public async Task MapWithOrdinals_ShouldMapCorrectly_WhenSelectColumnsAreReordered()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = SelectAllReversed;
-        await using var reader = await command.ExecuteReaderAsync();
+        await using var reader = await command.ExecuteReaderAsync(ct);
 
         var mapper = default(PersonMapper);
         var ordinals = new PersonMapper.Ordinals(reader);
         var people = new List<Person>();
-        while (await reader.ReadAsync())
+        while (await reader.ReadAsync(ct))
         {
             people.Add(mapper.MapWithOrdinals(reader, in ordinals));
         }
@@ -74,13 +76,17 @@ public sealed class PersonMappingIntegrationTests
     [Fact]
     public async Task ReadAllBufferedAsync_ShouldReturnEverySeededRow()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = SelectAllInOrder;
-        await using var reader = await command.ExecuteReaderAsync();
+        await using var reader = await command.ExecuteReaderAsync(ct);
 
-        var people = await ValueSqlBulkReader.ReadAllBufferedAsync<Person, PersonMapper>(reader, default(PersonMapper));
+        var people = await ValueSqlBulkReader.ReadAllBufferedAsync<Person, PersonMapper>(
+            reader,
+            default(PersonMapper),
+            cancellationToken: ct);
 
         people.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
         AssertIsAlice(people[0]);
@@ -89,11 +95,12 @@ public sealed class PersonMappingIntegrationTests
     [Fact]
     public async Task ReadAllWithKnownCountSync_ShouldAppendRemainder_WhenMoreRowsThanExpected()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = SelectAllInOrder;
-        await using var reader = await command.ExecuteReaderAsync();
+        await using var reader = await command.ExecuteReaderAsync(ct);
 
         var people = ValueSqlBulkReader.ReadAllWithKnownCountSync<Person, PersonMapper>(reader, default(PersonMapper), expectedCount: 2);
 
@@ -103,11 +110,12 @@ public sealed class PersonMappingIntegrationTests
     [Fact]
     public async Task ReadAllWithKnownCountSync_ShouldTrimToActual_WhenFewerRowsThanExpected()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = SelectAllInOrder;
-        await using var reader = await command.ExecuteReaderAsync();
+        await using var reader = await command.ExecuteReaderAsync(ct);
 
         var people = ValueSqlBulkReader.ReadAllWithKnownCountSync<Person, PersonMapper>(reader, default(PersonMapper), expectedCount: 50);
 
@@ -117,14 +125,15 @@ public sealed class PersonMappingIntegrationTests
     [Fact]
     public async Task MapFast_ShouldReturnNulls_ForNullableColumns()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = SelectRow2InOrder;
-        await using var reader = await command.ExecuteReaderAsync();
+        await using var reader = await command.ExecuteReaderAsync(ct);
 
         var mapper = default(PersonMapper);
-        var hasRow = await reader.ReadAsync();
+        var hasRow = await reader.ReadAsync(ct);
         hasRow.Should().BeTrue();
         var person = mapper.MapFast(reader);
 

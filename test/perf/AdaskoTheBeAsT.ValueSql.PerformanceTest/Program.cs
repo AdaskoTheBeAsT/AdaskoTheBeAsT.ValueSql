@@ -30,7 +30,7 @@ if (isMicro)
     return;
 }
 
-await using var sharedDb = new DatabaseSetup(allowExternalEnv: true);
+await using var sharedDb = new DatabaseSetup();
 if (sharedDb.OwnsContainer)
 {
     Console.WriteLine("Starting shared SQL Server 2025 container for BenchmarkDotNet run...");

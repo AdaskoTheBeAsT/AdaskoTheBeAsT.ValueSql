@@ -127,7 +127,9 @@ public sealed class TvpAndMergeMapperTests
         TvpOrderItemMergeExtensions.MergeSql.Should().Contain("OUTPUT $action AS MergeAction, INSERTED.*");
 
         await using var connection = new SqlConnection();
-        var asyncResults = await connection.MergeWithOutputAsync(Array.Empty<TvpOrderItem>());
+        var asyncResults = await connection.MergeWithOutputAsync(
+            Array.Empty<TvpOrderItem>(),
+            ct: TestContext.Current.CancellationToken);
         asyncResults.Should().BeEmpty();
     }
 

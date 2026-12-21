@@ -1,4 +1,3 @@
-using System;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
 using Testcontainers.MsSql;
@@ -6,7 +5,7 @@ using Xunit;
 
 namespace AdaskoTheBeAsT.ValueSql.SqlServer.IntegrationTest;
 
-public sealed class SqlServerContainerFixture : IAsyncLifetime, IAsyncDisposable
+public sealed class SqlServerContainerFixture : IAsyncLifetime
 {
     public const int SeededRowCount = 5;
 
@@ -70,15 +69,13 @@ public sealed class SqlServerContainerFixture : IAsyncLifetime, IAsyncDisposable
 
     public string ConnectionString => _container.GetConnectionString();
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _container.StartAsync();
         await SeedAsync();
     }
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
-
-    Task IAsyncLifetime.DisposeAsync() => DisposeAsync().AsTask();
 
     private async Task SeedAsync()
     {

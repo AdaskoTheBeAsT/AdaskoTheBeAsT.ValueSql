@@ -40,16 +40,18 @@ public sealed class AdvancedReaderIntegrationTests
     [Fact]
     public async Task GeneratedBatchReadAll_ShouldWorkAsyncAndSync_WithSequentialAccess()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = SelectAllPersons;
 
         var mapper = default(PersonMapper);
         await using var reader = await command.ExecuteReaderAsync(
-            CommandBehavior.SequentialAccess | CommandBehavior.SingleResult);
+            CommandBehavior.SequentialAccess | CommandBehavior.SingleResult,
+            ct);
 
-        var people = await mapper.ReadAllAsync(reader);
+        var people = await mapper.ReadAllAsync(reader, cancellationToken: ct);
         people.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
         people[0].Name.Should().Be(FirstPersonName);
         people[4].Name.Should().Be("Eve");
@@ -88,14 +90,15 @@ public sealed class AdvancedReaderIntegrationTests
     [Fact]
     public async Task ReadAllWithOrdinals_ShouldDetectSequentialAndHandleReorderedColumns()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
         var mapper = default(PersonMapper);
 
         await using (var cmdSeq = connection.CreateCommand())
         {
             cmdSeq.CommandText = SelectAllPersons;
-            await using var reader = await cmdSeq.ExecuteReaderAsync(CommandBehavior.SingleResult);
+            await using var reader = await cmdSeq.ExecuteReaderAsync(CommandBehavior.SingleResult, ct);
             var ordinals = new PersonMapper.Ordinals(reader);
             ordinals.IsSequential.Should().BeTrue();
         }
@@ -103,11 +106,11 @@ public sealed class AdvancedReaderIntegrationTests
         await using (var cmdRev = connection.CreateCommand())
         {
             cmdRev.CommandText = SelectAllPersonsReversed;
-            await using var reader = await cmdRev.ExecuteReaderAsync(CommandBehavior.SingleResult);
+            await using var reader = await cmdRev.ExecuteReaderAsync(CommandBehavior.SingleResult, ct);
             var ordinals = new PersonMapper.Ordinals(reader);
             ordinals.IsSequential.Should().BeFalse();
 
-            var people = await mapper.ReadAllWithOrdinalsAsync(reader);
+            var people = await mapper.ReadAllWithOrdinalsAsync(reader, cancellationToken: ct);
             people.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
             people[0].Id.Should().Be(1);
             people[0].Name.Should().Be(FirstPersonName);
@@ -119,26 +122,30 @@ public sealed class AdvancedReaderIntegrationTests
     [Fact]
     public async Task ValueSqlReader_QueryAndFirstOrDefault_ShouldWorkForClassesAndStructs()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
 
         var all = await ValueSqlReader.QueryAsync<Person, PersonMapper>(
             connection,
             SelectAllPersons,
-            default(PersonMapper));
+            default(PersonMapper),
+            cancellationToken: ct);
         all.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
 
         var firstClass = await ValueSqlReader.QueryFirstOrDefaultAsync<Person, PersonMapper>(
             connection,
             SelectAllPersons,
-            default(PersonMapper));
+            default(PersonMapper),
+            cancellationToken: ct);
         firstClass.Should().NotBeNull();
         firstClass.Id.Should().Be(1);
 
         var firstStruct = await ValueSqlReader.QueryFirstOrDefaultStructAsync<PersonStruct, PersonStructMapper>(
             connection,
             SelectPersonStructs,
-            default(PersonStructMapper));
+            default(PersonStructMapper),
+            cancellationToken: ct);
         firstStruct.Should().NotBeNull();
         firstStruct.Value.Name.Should().Be(FirstPersonName);
         firstStruct.Value.IsActive.Should().BeTrue();
@@ -146,15 +153,17 @@ public sealed class AdvancedReaderIntegrationTests
         var missingStruct = await ValueSqlReader.QueryFirstOrDefaultStructAsync<PersonStruct, PersonStructMapper>(
             connection,
             "SELECT Id, Name, Nickname, IsActive FROM dbo.Person WHERE Id = -999",
-            default(PersonStructMapper));
+            default(PersonStructMapper),
+            cancellationToken: ct);
         missingStruct.Should().BeNull();
     }
 
     [Fact]
     public async Task ValueSqlReader_QueryPagedAsync_ShouldReturnItemsAndTotalCount()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
 
         const string pagedSql =
             "SELECT Id, Name, Nickname, Grade, Flag, Score, Ratio, Ticks, IsActive, CreatedAt, ExternalId " +
@@ -166,7 +175,8 @@ public sealed class AdvancedReaderIntegrationTests
             pagedSql,
             default(PersonMapper),
             skip: 1,
-            take: 2);
+            take: 2,
+            cancellationToken: ct);
 
         page.TotalCount.Should().Be(SqlServerContainerFixture.SeededRowCount);
         page.Items.Should().HaveCount(2);
@@ -177,20 +187,22 @@ public sealed class AdvancedReaderIntegrationTests
     [Fact]
     public async Task ZeroGcApis_ReadInto_Buffer_Visitor_Enumerate_ShouldReadAllRows()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
         var mapper = default(PersonMapper);
 
         await using (var cmd = connection.CreateCommand())
         {
             cmd.CommandText = SelectAllPersons;
             await using var reader = await cmd.ExecuteReaderAsync(
-                CommandBehavior.SequentialAccess | CommandBehavior.SingleResult);
+                CommandBehavior.SequentialAccess | CommandBehavior.SingleResult,
+                ct);
 
             var chunk = new Person[2];
             var totalAsync = 0;
             int count;
-            while ((count = await ValueSqlReader.ReadIntoAsync<Person, PersonMapper>(reader, mapper, chunk)) > 0)
+            while ((count = await ValueSqlReader.ReadIntoAsync<Person, PersonMapper>(reader, mapper, chunk, ct)) > 0)
             {
                 totalAsync += count;
             }
@@ -203,9 +215,10 @@ public sealed class AdvancedReaderIntegrationTests
         {
             cmd.CommandText = SelectAllPersons;
             await using var reader = await cmd.ExecuteReaderAsync(
-                CommandBehavior.SequentialAccess | CommandBehavior.SingleResult);
+                CommandBehavior.SequentialAccess | CommandBehavior.SingleResult,
+                ct);
 
-            var added = await ValueSqlReader.ReadIntoBufferAsync(reader, mapper, arrayBuffer);
+            var added = await ValueSqlReader.ReadIntoBufferAsync(reader, mapper, arrayBuffer, ct);
             added.Should().Be(SqlServerContainerFixture.SeededRowCount);
             arrayBuffer.Count.Should().Be(SqlServerContainerFixture.SeededRowCount);
             arrayBuffer.WrittenSpan[0].Name.Should().Be(FirstPersonName);
@@ -255,14 +268,15 @@ public sealed class AdvancedReaderIntegrationTests
     public async Task NullableGettersAndBinary_ShouldHandleValuesAndNulls_UnderBothCommandBehaviors(
         CommandBehavior behavior)
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = SelectNullableSamples;
 
         var mapper = default(NullableSampleMapper);
-        await using var reader = await command.ExecuteReaderAsync(behavior | CommandBehavior.SingleResult);
-        var rows = await mapper.ReadAllAsync(reader);
+        await using var reader = await command.ExecuteReaderAsync(behavior | CommandBehavior.SingleResult, ct);
+        var rows = await mapper.ReadAllAsync(reader, cancellationToken: ct);
 
         rows.Should().HaveCount(2);
 
@@ -275,31 +289,32 @@ public sealed class AdvancedReaderIntegrationTests
     [InlineData(CommandBehavior.SequentialAccess)]
     public async Task BinaryReaderExtensions_ShouldReadBlobAndHandleNulls(CommandBehavior behavior)
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT BinaryVal FROM dbo.NullableSample ORDER BY Id";
 
-        await using (var reader = await command.ExecuteReaderAsync(behavior | CommandBehavior.SingleResult))
+        await using (var reader = await command.ExecuteReaderAsync(behavior | CommandBehavior.SingleResult, ct))
         {
-            (await reader.ReadAsync()).Should().BeTrue();
-            await using var stream = await reader.GetBinaryAsStreamOrNullAsync(0);
+            (await reader.ReadAsync(ct)).Should().BeTrue();
+            await using var stream = await reader.GetBinaryAsStreamOrNullAsync(0, cancellationToken: ct);
             stream.Should().NotBeNull();
             stream.ToArray().Should().Equal(0xDE, 0xAD, 0xBE, 0xEF);
 
-            (await reader.ReadAsync()).Should().BeTrue();
-            await using var nullStream = await reader.GetBinaryAsStreamOrNullAsync(0);
+            (await reader.ReadAsync(ct)).Should().BeTrue();
+            await using var nullStream = await reader.GetBinaryAsStreamOrNullAsync(0, cancellationToken: ct);
             nullStream.Should().BeNull();
         }
 
-        await using (var reader = await command.ExecuteReaderAsync(behavior | CommandBehavior.SingleResult))
+        await using (var reader = await command.ExecuteReaderAsync(behavior | CommandBehavior.SingleResult, ct))
         {
-            (await reader.ReadAsync()).Should().BeTrue();
+            (await reader.ReadAsync(ct)).Should().BeTrue();
             using var rented = reader.GetBinaryAsRentedBytes(0);
             rented.IsEmpty.Should().BeFalse();
             rented.ToArray().Should().Equal(0xDE, 0xAD, 0xBE, 0xEF);
 
-            (await reader.ReadAsync()).Should().BeTrue();
+            (await reader.ReadAsync(ct)).Should().BeTrue();
             using var nullRented = reader.GetBinaryAsRentedBytes(0);
             nullRented.IsEmpty.Should().BeTrue();
         }
@@ -308,16 +323,18 @@ public sealed class AdvancedReaderIntegrationTests
     [Fact]
     public async Task DeduplicateAttribute_ShouldShareStringInstancesAcrossRows()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = SelectCatalogItems;
 
         var mapper = default(CatalogRecordMapper);
         await using var reader = await command.ExecuteReaderAsync(
-            CommandBehavior.SequentialAccess | CommandBehavior.SingleResult);
+            CommandBehavior.SequentialAccess | CommandBehavior.SingleResult,
+            ct);
 
-        var items = await mapper.ReadAllAsync(reader);
+        var items = await mapper.ReadAllAsync(reader, cancellationToken: ct);
         items.Should().HaveCount(4);
 
         ReferenceEquals(items[0].Category, items[1].Category).Should().BeTrue();

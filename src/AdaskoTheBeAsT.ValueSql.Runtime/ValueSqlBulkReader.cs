@@ -286,7 +286,7 @@ public static class ValueSqlBulkReader
 
         if (expectedCount == 0)
         {
-            return ReadAllBufferedSync<T, TMapper>(reader, mapper, DefaultBulkCapacity);
+            return ReadAllBufferedSync<T, TMapper>(reader, mapper);
         }
 
         var list = new List<T>(expectedCount);

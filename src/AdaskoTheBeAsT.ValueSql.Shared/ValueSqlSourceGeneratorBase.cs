@@ -347,7 +347,7 @@ public abstract class ValueSqlSourceGeneratorBase
         var hasPublicParameterlessCtor = typeSymbol.InstanceConstructors.Any(
             static c => c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 0);
 
-        var hasGetOnlyProperty = allProperties.Any(static p => !IsPubliclySettable(p));
+        var hasGetOnlyProperty = allProperties.Exists(static p => !IsPubliclySettable(p));
 
         var shouldPreferPositionalCtor = typeSymbol.IsRecord || !hasPublicParameterlessCtor || hasGetOnlyProperty;
         if (!shouldPreferPositionalCtor)

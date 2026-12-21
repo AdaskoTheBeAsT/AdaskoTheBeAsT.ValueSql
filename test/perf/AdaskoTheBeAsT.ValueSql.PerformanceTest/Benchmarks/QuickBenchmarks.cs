@@ -21,7 +21,6 @@ namespace AdaskoTheBeAsT.ValueSql.PerformanceTest.Benchmarks;
 public class QuickBenchmarks
 {
     private const string Query1 = "SELECT TOP 1 Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products";
-    private const string Query10 = "SELECT TOP 10 Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products";
     private const string Query100 = "SELECT TOP 100 Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products";
     private const string Query1K = "SELECT TOP 1000 Id, Name, Description, Price, Quantity, Category, IsActive, CreatedAt, ModifiedAt, ExternalId FROM Products";
 

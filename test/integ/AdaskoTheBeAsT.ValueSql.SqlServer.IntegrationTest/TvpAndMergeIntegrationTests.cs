@@ -20,13 +20,14 @@ public sealed class TvpAndMergeIntegrationTests
     [Fact]
     public async Task TvpValidator_ShouldConfirmTvpExistsAndMatchesSchema()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
 
-        var exists = await InventoryItemTvpValidator.ExistsAsync(connection);
+        var exists = await InventoryItemTvpValidator.ExistsAsync(connection, ct);
         exists.Should().BeTrue();
 
-        var (valExists, isValid, error) = await InventoryItemTvpValidator.ValidateAsync(connection);
+        var (valExists, isValid, error) = await InventoryItemTvpValidator.ValidateAsync(connection, ct);
         valExists.Should().BeTrue();
         isValid.Should().BeTrue();
         error.Should().BeNull();
@@ -35,13 +36,14 @@ public sealed class TvpAndMergeIntegrationTests
     [Fact]
     public async Task MergeWithOutputAsync_ShouldInsertAndUpdateRowsAndMapOutputEntities()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
 
         await using (var cleanup = connection.CreateCommand())
         {
             cleanup.CommandText = "TRUNCATE TABLE dbo.Inventory;";
-            await cleanup.ExecuteNonQueryAsync();
+            await cleanup.ExecuteNonQueryAsync(ct);
         }
 
         var initialBatch = new List<InventoryItem>
@@ -50,7 +52,7 @@ public sealed class TvpAndMergeIntegrationTests
             new() { Id = 2, Sku = "SKU-200", Quantity = 20, UnitPrice = 49.9900m },
         };
 
-        var inserted = await connection.MergeWithOutputAsync(initialBatch);
+        var inserted = await connection.MergeWithOutputAsync(initialBatch, ct: ct);
         inserted.Should().HaveCount(2);
         inserted[0].Action.Should().Be("INSERT");
         inserted[0].Item.Sku.Should().Be("SKU-100");
@@ -63,7 +65,7 @@ public sealed class TvpAndMergeIntegrationTests
             new() { Id = 3, Sku = "SKU-300", Quantity = 5, UnitPrice = 10.0000m },
         };
 
-        var upserted = await connection.MergeWithOutputAsync(upsertBatch);
+        var upserted = await connection.MergeWithOutputAsync(upsertBatch, ct: ct);
         upserted.Should().HaveCount(2);
         upserted.Should().Contain(x => x.Action == "UPDATE" && x.Item.Id == 2 && x.Item.Quantity == 99 && x.Item.UnitPrice == 44.0000m);
         upserted.Should().Contain(x => x.Action == "INSERT" && x.Item.Id == 3 && x.Item.Sku == "SKU-300");
@@ -72,8 +74,9 @@ public sealed class TvpAndMergeIntegrationTests
     [Fact]
     public async Task TvpDataReader_ShouldStreamRowsDirectlyIntoSqlServer()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
 
         var mapper = default(InventoryItemTvpMapper);
         var items = new[]
@@ -92,9 +95,9 @@ public sealed class TvpAndMergeIntegrationTests
         };
         cmd.Parameters.Add(param);
 
-        await using var reader = await cmd.ExecuteReaderAsync(CommandBehavior.SequentialAccess | CommandBehavior.SingleResult);
+        await using var reader = await cmd.ExecuteReaderAsync(CommandBehavior.SequentialAccess | CommandBehavior.SingleResult, ct);
         var entityMapper = default(InventoryItemMapper);
-        var echoed = await entityMapper.ReadAllAsync(reader);
+        var echoed = await entityMapper.ReadAllAsync(reader, cancellationToken: ct);
 
         echoed.Should().HaveCount(2);
         echoed[0].Id.Should().Be(10);
