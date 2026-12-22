@@ -843,6 +843,7 @@ public sealed class SqlServerMapperClassGenerator
         sb.AppendLine("        [MethodImpl(MethodImplOptions.AggressiveInlining)]");
         sb.AppendLine("        public Ordinals(SqlDataReader reader)");
         sb.AppendLine(BlockOpenBrace);
+        AppendSequentialOrdinalsFastPath(sb, properties);
 
         foreach (var prop in properties)
         {
@@ -873,5 +874,57 @@ public sealed class SqlServerMapperClassGenerator
 
         sb.AppendLine(BlockCloseBrace);
         sb.AppendLine(MemberCloseBrace);
+    }
+
+    // SqlDataReader.GetOrdinal builds a lookup table for every reader. Comparing names in place skips it when the
+    // columns are already in property order.
+    private static void AppendSequentialOrdinalsFastPath(
+        StringBuilder sb,
+        EquatableArray<PropertyColumnInfo> properties)
+    {
+        if (properties.Count == 0 || !HasUniqueColumnPerPosition(properties))
+        {
+            return;
+        }
+
+        sb.AppendInterpolatedLine($"            if (reader.FieldCount >= {properties.Count.ToString(CultureInfo.InvariantCulture)}");
+        for (var i = 0; i < properties.Count; i++)
+        {
+            var columnName = properties[i].ColumnName ?? properties[i].PropertyName;
+            sb.AppendInterpolatedLine($"                && string.Equals(reader.GetName({GetFixedOrdinal(properties[i], i)}), \"{columnName}\", StringComparison.Ordinal)");
+        }
+
+        sb.AppendLine("            )");
+        sb.AppendLine("            {");
+        for (var i = 0; i < properties.Count; i++)
+        {
+            sb.AppendInterpolatedLine($"                {properties[i].PropertyName} = {GetFixedOrdinal(properties[i], i)};");
+        }
+
+        sb.AppendLine("                IsSequential = true;");
+        sb.AppendLine("                return;");
+        sb.AppendLine("            }");
+        sb.AppendLine();
+    }
+
+    // GetOrdinal returns the first exact match, so the fast path is only equivalent when the expected
+    // positions are exactly 0..n-1 and no two of them share a name.
+    private static bool HasUniqueColumnPerPosition(EquatableArray<PropertyColumnInfo> properties)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var positions = new HashSet<int>();
+        for (var i = 0; i < properties.Count; i++)
+        {
+            var position = properties[i].Ordinal ?? i;
+            if (position < 0 ||
+                position >= properties.Count ||
+                !positions.Add(position) ||
+                !names.Add(properties[i].ColumnName ?? properties[i].PropertyName))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

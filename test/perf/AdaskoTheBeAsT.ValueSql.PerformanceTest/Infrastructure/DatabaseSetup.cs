@@ -12,6 +12,45 @@ public sealed class DatabaseSetup : IAsyncDisposable
 {
     public const string ConnectionStringEnvVar = "VALUESQL_BENCH_CONNSTR";
     private const int RecordCount = 100_000;
+
+    private const string WriteAndLobSchemaSql =
+        """
+        CREATE TYPE dbo.ProductType AS TABLE (
+            Id INT NOT NULL,
+            Name NVARCHAR(200) NOT NULL,
+            Description NVARCHAR(1000) NULL,
+            Price DECIMAL(18,2) NOT NULL,
+            Quantity INT NOT NULL,
+            Category NVARCHAR(100) NOT NULL,
+            IsActive BIT NOT NULL,
+            CreatedAt DATETIME2 NOT NULL,
+            ModifiedAt DATETIME2 NULL,
+            ExternalId UNIQUEIDENTIFIER NOT NULL);
+
+        CREATE TABLE dbo.BulkTarget (
+            Id INT NOT NULL,
+            Name NVARCHAR(200) NOT NULL,
+            Description NVARCHAR(1000) NULL,
+            Price DECIMAL(18,2) NOT NULL,
+            Quantity INT NOT NULL,
+            Category NVARCHAR(100) NOT NULL,
+            IsActive BIT NOT NULL,
+            CreatedAt DATETIME2 NOT NULL,
+            ModifiedAt DATETIME2 NULL,
+            ExternalId UNIQUEIDENTIFIER NOT NULL);
+
+        SELECT value AS Id, CAST(REPLICATE(CAST('A' AS VARCHAR(MAX)), 4096) AS VARBINARY(MAX)) AS Content
+        INTO dbo.SmallBlob
+        FROM GENERATE_SERIES(1, 200);
+
+        SELECT value AS Id, CAST(REPLICATE(CAST('A' AS VARCHAR(MAX)), 204800) AS VARBINARY(MAX)) AS Content
+        INTO dbo.LargeBlob
+        FROM GENERATE_SERIES(1, 20);
+
+        SELECT REPLICATE(CAST(N'A' AS NVARCHAR(MAX)), 2621440) AS Content
+        INTO dbo.LargeText;
+        """;
+
     private readonly MsSqlContainer? _container;
 
     public DatabaseSetup(bool allowExternalEnv = true)
@@ -61,6 +100,7 @@ public sealed class DatabaseSetup : IAsyncDisposable
 
         await using var context = new ProductDbContext(options);
         await context.Database.EnsureCreatedAsync().ConfigureAwait(false);
+        await context.Database.ExecuteSqlRawAsync(WriteAndLobSchemaSql).ConfigureAwait(false);
     }
 
     private async Task SeedDataAsync()

@@ -114,6 +114,46 @@ public sealed class AdvancedReaderIntegrationTests(SqlServerContainerFixture fix
         }
     }
 
+    [Theory]
+    [InlineData("SELECT Id, Name, Nickname, IsActive FROM dbo.Person ORDER BY Id", true)]
+    [InlineData("SELECT Id, Name, Nickname, IsActive, Score, N'x' AS Name FROM dbo.Person ORDER BY Id", true)]
+    [InlineData("SELECT Id AS ID, Name AS name, Nickname, IsActive FROM dbo.Person ORDER BY Id", true)]
+    [InlineData("SELECT Id, Nickname, Name, IsActive FROM dbo.Person ORDER BY Id", false)]
+    [InlineData("SELECT Score, Id, Name, Nickname, IsActive FROM dbo.Person ORDER BY Id", false)]
+    public void ReadAllWithOrdinals_ShouldMapByName_ForAnyColumnLayout(string sql, bool isSequential)
+    {
+        using var connection = new SqlConnection(_fixture.ConnectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+#pragma warning disable CA2100, SCS0002 // The SQL comes from constants declared in this class
+        command.CommandText = sql;
+#pragma warning restore CA2100, SCS0002
+        using var reader = command.ExecuteReader(CommandBehavior.SingleResult);
+
+        new PersonStructMapper.Ordinals(reader).IsSequential.Should().Be(isSequential);
+        var people = default(PersonStructMapper).ReadAllWithOrdinalsSync(reader);
+
+        people.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
+        people[0].Should().Be(new PersonStruct(1, FirstPersonName, "Ali", IsActive: true));
+        people[1].Should().Be(new PersonStruct(2, "Bob", Nickname: null, IsActive: false));
+    }
+
+    [Fact]
+    public void Ordinals_ShouldThrow_WhenColumnIsMissing()
+    {
+        using var connection = new SqlConnection(_fixture.ConnectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Id, Name, Nickname FROM dbo.Person";
+        using var reader = command.ExecuteReader(CommandBehavior.SingleResult);
+
+#pragma warning disable AccessToDisposedClosure // The delegate runs before the reader is disposed
+        var resolve = () => new PersonStructMapper.Ordinals(reader);
+#pragma warning restore AccessToDisposedClosure
+
+        resolve.Should().Throw<IndexOutOfRangeException>().WithMessage("*IsActive*");
+    }
+
     [Fact]
     public async Task ValueSqlReader_QueryAndFirstOrDefault_ShouldWorkForClassesAndStructsAsync()
     {

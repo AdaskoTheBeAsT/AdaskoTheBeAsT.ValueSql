@@ -5,21 +5,23 @@ using System.Runtime.CompilerServices;
 namespace AdaskoTheBeAsT.ValueSql.Runtime.Buffering;
 
 /// <summary>
-/// RAII handle wrapping a byte array rented from <see cref="ArrayPool{T}.Shared"/>.
+/// RAII handle over the bytes of a binary column, usually backed by an array rented from <see cref="ArrayPool{T}.Shared"/>.
 /// Always dispose (e.g. with <c>using var bytes = reader.GetBinaryAsRentedBytes(ordinal);</c>)
-/// to return the backing buffer to the pool.
+/// to return a rented buffer to the pool.
 /// </summary>
 #pragma warning disable CA1815 // Override equals and operator equals on value types - RAII ownership handle should not be compared by value
 public struct RentedBytes : IDisposable
 #pragma warning restore CA1815
 {
+    private readonly bool _isPooled;
     private byte[]? _array;
     private int _length;
 
-    internal RentedBytes(byte[]? array, int length)
+    internal RentedBytes(byte[]? array, int length, bool isPooled = true)
     {
         _array = array;
         _length = length;
+        _isPooled = isPooled;
     }
 
     /// <summary>
@@ -67,7 +69,7 @@ public struct RentedBytes : IDisposable
     }
 
     /// <summary>
-    /// Returns the rented backing buffer to <see cref="ArrayPool{T}.Shared"/>.
+    /// Returns a rented backing buffer to <see cref="ArrayPool{T}.Shared"/>.
     /// Safe to call multiple times on the same variable.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -78,7 +80,10 @@ public struct RentedBytes : IDisposable
         {
             _array = null;
             _length = 0;
-            ArrayPool<byte>.Shared.Return(array);
+            if (_isPooled)
+            {
+                ArrayPool<byte>.Shared.Return(array);
+            }
         }
     }
 }

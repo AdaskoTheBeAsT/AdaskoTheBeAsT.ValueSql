@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AdaskoTheBeAsT.ValueSql.PerformanceTest.Entities;
+using AdaskoTheBeAsT.ValueSql.PerformanceTest.Infrastructure;
 using AdaskoTheBeAsT.ValueSql.Runtime;
 using AdaskoTheBeAsT.ValueSql.Runtime.Buffering;
 using BenchmarkDotNet.Attributes;
@@ -24,36 +25,8 @@ public class RuntimeMicroBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        var categories = new[]
-        {
-            "Electronics", "Clothing", "Food", "Books", "Sports",
-            "Home", "Garden", "Toys", "Health", "Beauty",
-        };
-        var now = DateTime.UtcNow;
-        var guid = Guid.NewGuid();
-
-        _productList = [with(capacity: RowCount)];
-        _categoryChars = new char[RowCount][];
-
-        for (var i = 0; i < RowCount; i++)
-        {
-            var cat = categories[i % categories.Length];
-            _categoryChars[i] = cat.ToCharArray();
-            _productList.Add(new Product
-            {
-                Id = i + 1,
-                Name = $"Product {i}",
-                Description = i % 3 == 0 ? null : $"Desc {i}",
-                Price = 19.99m + (i % 100),
-                Quantity = i % 50,
-                Category = cat,
-                IsActive = (i & 1) == 0,
-                CreatedAt = now,
-                ModifiedAt = (i & 1) == 0 ? now : null,
-                ExternalId = guid,
-            });
-        }
-
+        _productList = SampleProducts.Create(RowCount);
+        _categoryChars = [.. _productList.Select(static p => p.Category.ToCharArray())];
         _productArray = [.. _productList];
         _productEnumerable = _productList.Select(static p => p);
         _arrayBuffer = new ArrayBuffer<ProductStruct>(RowCount);

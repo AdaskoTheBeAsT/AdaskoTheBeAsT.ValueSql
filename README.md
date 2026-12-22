@@ -9,7 +9,7 @@
 
 **High-performance, AOT-compatible, source-generated data access library for .NET 10 and .NET 11, with consistently lower allocations than Dapper and EF Core.**
 
-ValueSql generates optimized mapping, Table-Valued Parameter (TVP), and `MERGE` code at compile time via Roslyn source generators, eliminating reflection and minimizing GC pressure. On `.NET 11`, `AdaskoTheBeAsT.ValueSql.Runtime` compiles with `runtime-async=on` to remove async state-machine overhead.
+ValueSql generates optimized mapping, Table-Valued Parameter (TVP), and `MERGE` code at compile time via Roslyn source generators, eliminating reflection and minimizing GC pressure. On `.NET 11`, `AdaskoTheBeAsT.ValueSql.Runtime` is compiled with `runtime-async=on` to reduce async state-machine overhead.
 
 ---
 
@@ -19,87 +19,160 @@ ValueSql generates optimized mapping, Table-Valued Parameter (TVP), and `MERGE` 
 
 | Component | Specification |
 |-----------|---------------|
-| **CPU** | Intel Core i9-13980HX (24 cores / 32 threads, pinned to P-cores `Affinity = 0xFFFF`) |
+| **CPU** | Intel Core i9-13980HX (24 cores / 32 threads, pinned to the P-cores with `Affinity = 0xFFFF`) |
 | **RAM** | 128 GB |
-| **OS** | Windows 11 Pro (Build 26300) |
+| **OS** | Windows 11 Pro (Build 26300); the `--write` suite ran in an Ubuntu 26.04 container |
 | **Runtimes** | .NET 10.0.16 and .NET 11.0.1 (`runtime-async=on`), X64 RyuJIT `x86-64-v3` |
 | **Driver & DB** | `Microsoft.Data.SqlClient 8.0.0`, SQL Server 2025 (Testcontainers, 100,000 rows) |
 | **Harness** | BenchmarkDotNet `v0.16.0-preview.2` (`ShortRun`, `WarmupCount=3`, `IterationCount=8`) |
 
-### End-to-End SQL Server 2025 Results (`--quick`)
+The best value of each group is bold. Time differences below about 10% are noise: in repeated .NET 10 runs of the first suite, the order of the 1,000-row methods changed every time. Allocations are stable between runs.
 
-| Scenario / Method | .NET 10.0.16 Mean | .NET 10.0.16 Alloc | .NET 11.0.1 (`runtime-async`) Mean | .NET 11.0.1 Alloc |
+### Reading Rows (`--quick`)
+
+| Method | .NET 10 Mean | .NET 10 Alloc | .NET 11 Mean | .NET 11 Alloc |
 |---|---:|---:|---:|---:|
 | **1 row** | | | | |
-| ValueSql Sync (`QueryFirstOrDefaultSync`) | **362.1 us** | **4.32 KB** | **370.7 us** | **4.32 KB** |
-| ValueSql Async (`QueryFirstOrDefaultAsync`) | 387.0 us | 5.93 KB | 388.0 us | **5.71 KB** |
-| Dapper | 396.6 us | 6.48 KB | 401.1 us | 6.39 KB |
-| EF Core (`AsNoTracking`) | 515.0 us | 74.72 KB | 515.1 us | 74.54 KB |
+| ValueSql Sync (`QueryFirstOrDefaultSync`) | **347.9 us** | **4.32 KB** | 349.4 us | **4.32 KB** |
+| ValueSql Async (`QueryFirstOrDefaultAsync`) | 363.5 us | 5.93 KB | 370.9 us | 5.72 KB |
+| ValueSql `ReadAllWithOrdinalsSync` | 384.9 us | 4.38 KB | **347.8 us** | 4.38 KB |
+| Dapper | 365.4 us | 6.48 KB | 362.0 us | 6.39 KB |
+| EF Core (`AsNoTracking`) | 507.7 us | 74.70 KB | 478.0 us | 74.54 KB |
 | **100 rows** | | | | |
-| ValueSql `ReadAllSync` | **541.3 us** | **30.04 KB** | 567.7 us | **30.04 KB** |
-| ValueSql `ReadAllAsync` | 553.1 us | 31.57 KB | **562.2 us** | 31.42 KB |
-| Dapper | 569.4 us | 48.36 KB | 589.6 us | 48.27 KB |
-| EF Core (`AsNoTracking`) | 762.9 us | 134.35 KB | 785.3 us | 134.13 KB |
+| ValueSql `ReadAllSync` | **515.3 us** | **30.04 KB** | **505.3 us** | **30.04 KB** |
+| ValueSql `ReadAllAsync` | 522.3 us | 31.57 KB | 537.4 us | 31.43 KB |
+| Dapper | 538.1 us | 48.36 KB | 547.4 us | 48.27 KB |
+| EF Core (`AsNoTracking`) | 732.5 us | 134.35 KB | 720.4 us | 134.16 KB |
 | **1,000 rows** | | | | |
-| ValueSql Struct `ArrayBuffer` Reuse | **947.9 us** | **142.19 KB** | 983.9 us | **142.19 KB** |
-| ValueSql Struct `ReadAllInto(Span<T>)` | 974.8 us | **142.19 KB** | **956.7 us** | **142.19 KB** |
-| ValueSql Struct `ForEachSync` Visitor | 966.9 us | **142.19 KB** | 979.6 us | **142.19 KB** |
-| ValueSql `ReadAllAsync` (class) | 990.5 us | 260.96 KB | **958.5 us** | 260.81 KB |
-| ValueSql Dedup Sync (class + `[ValueSqlColumn(Deduplicate = true)]`) | 962.7 us | 259.45 KB | 968.8 us | 259.45 KB (0 Gen1) |
-| ValueSql `ReadAllSync` (class) | 968.2 us | 259.43 KB | 970.4 us | 259.43 KB |
-| ValueSql Buffered (`ReadAllBufferedAsync`) | 972.1 us | 260.96 KB | 978.9 us | 260.81 KB |
-| Dapper | 990.5 us | 420.05 KB | 998.3 us | 419.95 KB |
-| ValueSql Struct `ReadAllSync` (`List<ProductStruct>`) | 1,021.2 us | 236.00 KB | 1,016.2 us | 236.00 KB |
-| EF Core (`AsNoTracking`) | 1,400.1 us | 686.43 KB | 1,416.2 us | 686.17 KB |
+| ValueSql struct, `ReadAllInto(Span<T>)` | **935.8 us** | **142.19 KB** | 930.0 us | **142.19 KB** |
+| ValueSql struct, reused `ArrayBuffer<T>` | 943.6 us | **142.19 KB** | 947.5 us | **142.19 KB** |
+| ValueSql struct, `ForEachSync` visitor | 946.2 us | **142.19 KB** | 945.1 us | **142.19 KB** |
+| ValueSql struct, `ReadAllSync` (`List<ProductStruct>`) | 979.8 us | 235.99 KB | 976.7 us | 236.00 KB |
+| ValueSql class, `ReadAllSync` | 960.2 us | 259.43 KB | 945.2 us | 259.43 KB |
+| ValueSql class, `ReadAllWithOrdinalsSync` | 943.5 us | 259.43 KB | **925.4 us** | 259.43 KB |
+| ValueSql class, `[ValueSqlColumn(Deduplicate = true)]` | 973.7 us | 259.41 KB | 930.3 us | 259.45 KB |
+| ValueSql class, `ReadAllAsync` | 1,025.3 us | 260.96 KB | 942.3 us | 260.82 KB |
+| ValueSql class, `ReadAllBufferedAsync` | 988.0 us | 260.96 KB | 932.4 us | 260.82 KB |
+| Dapper | 1,044.8 us | 420.05 KB | 941.6 us | 419.95 KB |
+| EF Core (`AsNoTracking`) | 1,424.8 us | 686.72 KB | 1,424.3 us | 686.22 KB |
 
-**Highlights vs. Dapper & EF Core:**
-- **1 row:** ValueSql Sync allocates **33% less memory than Dapper** (4.32 KB vs. 6.48 KB) and **94% less than EF Core** (74.72 KB), while running 8-9% faster than Dapper.
-- **100 rows:** ValueSql allocates **35-38% less memory than Dapper** with **0 Gen0 GCs** (vs. 0.98 Gen0/1K ops in Dapper).
-- **1,000 rows (class DTO):** ValueSql `ReadAllSync`/`ReadAllAsync`/`Buffered` allocate **38% less memory than Dapper** (259-261 KB vs. 420 KB) and **62% less than EF Core** (686 KB).
-- **1,000 rows (zero-GC struct paths):** `ArrayBuffer` reuse, `ReadAllInto(Span<T>)`, and `ForEachSync` all hit the **142.19 KB** `SqlClient` floor (**66% less memory than Dapper**, **79% less than EF Core**, **0 bytes** for row containers, **0 Gen1/Gen2 GCs**).
-- **.NET 11 `runtime-async=on`:** Trimmed async allocation on every async benchmark and improved `ReadAllAsync` (1K rows) from 990.5 us on .NET 10 to **958.5 us** on .NET 11, beating sync `ReadAllSync` (970.4 us).
+**Compared with Dapper and EF Core:**
+- **1 row:** `QueryFirstOrDefaultSync` allocates **32-33% less memory than Dapper** and **94% less than EF Core**. It takes about as long as Dapper and 27-31% less time than EF Core.
+- **100 rows:** ValueSql allocates **35-38% less memory than Dapper** and **77-78% less than EF Core**.
+- **1,000 rows, class:** 259-261 KB, **38% less memory than Dapper** and **62% less than EF Core**.
+- **1,000 rows, struct:** `ReadAllInto(Span<T>)`, a reused `ArrayBuffer<T>` and `ForEachSync` allocate nothing for the rows themselves. The remaining 142.19 KB are the strings and `SqlClient`. That is **66% less memory than Dapper** and **79% less than EF Core**.
+- **Speed:** against a local SQL Server, most of the time is spent on the query and the network. ValueSql and Dapper are therefore equally fast here within the noise. EF Core needs about 40-55% more time than ValueSql for 1,000 rows.
 
-### Runtime Micro-Benchmarks (`--micro`, 1,000 rows per operation)
+### Sending 1,000 Rows (`--write`)
 
-| Method | .NET 10.0.16 Mean | .NET 10.0.16 Alloc | .NET 11.0.1 Mean | .NET 11.0.1 Alloc | Takeaway |
-|---|---:|---:|---:|---:|---|
-| `TVP ToDataReader(List<T>) x1K` | **458.8 ns** | **0 B** | **460.5 ns** | **0 B** | 74x faster than `ToSqlDataRecords`, stack-allocated |
-| `ValueSqlStringCache.GetOrAdd(Span) x1K` | **2,903.9 ns** | **376 B** | **2,824.6 ns** | **376 B** | **99.0% less memory**, **1.85x faster** than `new string` |
-| `new string(Span)` baseline x1K | 5,439.4 ns | 37,600 B | 5,204.0 ns | 37,600 B | Baseline (1,000 duplicate string allocations) |
-| `ArrayBuffer<ProductStruct>` Reset+Fill x1K | **4,142.5 ns** | **0 B** | **3,737.2 ns** | **0 B** | **16-18x faster**, **0 B** (avoids 96 KB LOH/Gen2 GC) |
-| `List<ProductStruct>` Alloc+Fill x1K | 66,837.3 ns | 96,081 B | 67,716.9 ns | 96,079 B | Triggers LOH Gen2 GC (`> 85 KB` array) |
-| `TVP ToSqlDataRecords(List<T>) x1K` | 34,374.9 ns | 42,144 B | 34,225.0 ns | 42,144 B | `List<T>` fast path |
-| `TVP ToSqlDataRecords(T[]) x1K` | 34,549.5 ns | 42,136 B | 34,422.5 ns | 42,136 B | Array fast path |
-| `TVP ToSqlDataRecords(IEnumerable<T>) x1K` | 36,380.8 ns | 42,216 B | 35,961.5 ns | 42,216 B | Enumerable fallback |
+Each row has ten columns, three of them strings. The `SqlBulkCopy` timings include a `TRUNCATE TABLE`.
+
+| Method | .NET 10 Mean | .NET 10 Alloc | .NET 11 Mean | .NET 11 Alloc |
+|---|---:|---:|---:|---:|
+| **Table-valued parameter** | | | | |
+| `AddTableValuedParameter` (`SqlDataRecord`) | **2.250 ms** | **158.23 KB** | **2.205 ms** | **158.30 KB** |
+| `DataTable` | 3.162 ms | 733.73 KB | 3.168 ms | 733.79 KB |
+| `ToDataReader` | 4.859 ms | 20,897.41 KB | 4.539 ms | 20,897.48 KB |
+| **`SqlBulkCopy`** | | | | |
+| `ToDataReader` | **6.162 ms** | **204.83 KB** | **6.080 ms** | **205.08 KB** |
+| `DataTable` | 6.952 ms | 1,020.66 KB | 6.656 ms | 1,020.90 KB |
+
+- **Table-valued parameters:** `AddTableValuedParameter` allocates **78% less memory than a `DataTable`** and is about 30% faster. A `DbDataReader` as TVP value allocates 132 times as much memory, because `SqlClient` creates an 8 KB buffer for every string cell.
+- **`SqlBulkCopy`:** `ToDataReader` allocates **80% less memory than a `DataTable`**.
+
+This suite ran in a Linux container next to SQL Server. On the Windows host, the port forwarding of Docker Desktop delayed these multi-packet requests by about 40 ms, which hid the real difference. Allocations measured on Windows were within 1 KB of this table.
+
+### Large Values (`--lob`)
+
+| Method | .NET 10 Mean | .NET 10 Alloc | .NET 11 Mean | .NET 11 Alloc |
+|---|---:|---:|---:|---:|
+| **`varbinary(max)`, 200 rows x 4 KB** | | | | |
+| `GetBytesFast` | **1.761 ms** | **811.05 KB** | **1.764 ms** | **811.05 KB** |
+| `GetFieldValue<byte[]>` (plain `SqlClient`) | 2.070 ms | 1,615.73 KB | 1.856 ms | 1,615.74 KB |
+| **`varbinary(max)`, 20 rows x 200 KB** | | | | |
+| `GetBinaryAsRentedBytes`, `SequentialAccess` | **6.560 ms** | **1.67 KB** | **6.743 ms** | **1.67 KB** |
+| `GetBinaryAsStream`, `SequentialAccess` | 7.059 ms | 9.80 KB | 9.161 ms | 9.80 KB |
+| `GetBytesFast` | 9.566 ms | 4,003.19 KB | 8.282 ms | 4,003.00 KB |
+| `GetBinaryAsRentedBytes`, buffered | 9.555 ms | 4,003.31 KB | 9.820 ms | 4,003.24 KB |
+| `GetBinaryAsStream`, buffered | 9.363 ms | 4,009.39 KB | 10.316 ms | 4,009.52 KB |
+| `GetFieldValue<byte[]>` (plain `SqlClient`) | 11.126 ms | 8,004.81 KB | 9.586 ms | 8,003.49 KB |
+| **Async `nvarchar(max)`, 1 row x 5 MB** | | | | |
+| `ReadAsync` + `GetString`, `SequentialAccess` | **9.251 ms** | **5,123.42 KB** | **11.074 ms** | **5,123.25 KB** |
+| `ReadAsync` + `GetString`, buffered | 945.978 ms | 5.14 GB | 948.040 ms | 5.14 GB |
+
+- **`GetBytesFast`** allocates each value once, half of what `GetFieldValue<byte[]>` needs.
+- **`SequentialAccess`** lets `GetBinaryAsRentedBytes` and `GetBinaryAsStream` read 4 MB of data with less than 10 KB of allocations.
+- **Async reads of large values without `SequentialAccess`** are very expensive in `SqlClient`: 85-100 times slower here, with 5.14 GB of allocations for one 5 MB value. `ValueSqlOptions.Default` uses `SequentialAccess`.
+
+### Runtime Micro-Benchmarks (`--micro`, 1,000 items per operation, no database)
+
+| Method | .NET 10 Mean | .NET 10 Alloc | .NET 11 Mean | .NET 11 Alloc |
+|---|---:|---:|---:|---:|
+| **Repeated string values** | | | | |
+| `ValueSqlStringCache.GetOrAdd(Span)` | **2,847.3 ns** | **376 B** | **2,646.3 ns** | **376 B** |
+| `new string(Span)` | 5,962.0 ns | 37,600 B | 4,918.0 ns | 37,600 B |
+| **Struct row container** | | | | |
+| Reused `ArrayBuffer<ProductStruct>` | **3,990.2 ns** | **0 B** | **3,714.3 ns** | **0 B** |
+| New `List<ProductStruct>` | 64,894.7 ns | 96,081 B | 62,507.7 ns | 96,078 B |
+| **Iterating the TVP adapters, nothing is sent** | | | | |
+| `ToDataReader(List<T>)` | **475.2 ns** | **0 B** | **474.2 ns** | **0 B** |
+| `ToSqlDataRecords(List<T>)` | 35,259.7 ns | 42,144 B | 34,916.1 ns | 42,144 B |
+| `ToSqlDataRecords(T[])` | 35,220.7 ns | 42,136 B | 34,157.1 ns | 42,136 B |
+| `ToSqlDataRecords(IEnumerable<T>)` | 36,977.7 ns | 42,216 B | 36,692.0 ns | 42,216 B |
+
+- **`ValueSqlStringCache`** is about twice as fast as creating the strings again and allocates 99% less memory.
+- **`ArrayBuffer<T>`** is 16-17 times faster than a new list and keeps the 96,000-byte array off the large object heap.
 
 ### Comparison vs. Previous ValueSql Versions
 
-Measured on the same Intel Core i9-13980HX machine against two saved previous baselines (**v0.4.0/v1.0**, Dec 2025 on .NET 10.0.1 / SQL Server 2022, and **pre-refactor**, Jun 2026 on .NET 10.0.9). Dapper ran in every suite as a control group (~420 KB for 1K rows across all runs):
+Measured on the same machine against two saved baselines (**v0.4.0/v1.0**, Dec 2025 on .NET 10.0.1 / SQL Server 2022, and **pre-refactor**, Jun 2026 on .NET 10.0.9). Dapper ran in every suite as a control group:
 
-| Scenario | Prev Dec 2025 | Prev Jun 2026 | New .NET 10 | New .NET 11 | Memory Change vs. Previous |
+| Scenario | Dec 2025 | Jun 2026 | New .NET 10 | New .NET 11 | Memory change |
 |---|---:|---:|---:|---:|---|
-| **1 row, Async** | 537.4 us / 5.99 KB | 711.7 us / 16.41 KB | 387.0 us / 5.93 KB | 388.0 us / **5.71 KB** | **-5% to -65%** |
-| **1 row, Sync** | *(n/a)* | *(n/a)* | **362.1 us / 4.32 KB** | 370.7 us / **4.32 KB** | **-28% vs. prev best** |
-| **100 rows, Async** | 1,068.1 us / 43.66 KB | 1,087.9 us / 73.28 KB | **553.1 us / 31.57 KB** | 562.2 us / **31.42 KB** | **-28% vs. Dec / -57% vs. Jun** |
-| **100 rows, Sync** | 3,748.3 us / 29.83 KB | 1,120.2 us / 34.38 KB | **541.3 us / 30.04 KB** | 567.7 us / **30.04 KB** | Flat vs. Dec / **-13% vs. Jun** |
-| **1K rows, Async (`ReadAllAsync`)** | 3,378.4 us / 414.41 KB | 3,385.2 us / 575.46 KB | 990.5 us / 260.96 KB | **958.5 us / 260.81 KB** | **-37% vs. Dec / -55% vs. Jun** |
-| **1K rows, `Buffered`** | 3,209.6 us / 414.41 KB | 3,364.0 us / 575.47 KB | 972.1 us / 260.96 KB | 978.9 us / **260.81 KB** | **-37% vs. Dec / -55% vs. Jun** |
-| **1K rows, Sync (class)** | 2,308.9 us / 258.73 KB | 2,563.4 us / 263.78 KB | 968.2 us / 259.43 KB | 970.4 us / 259.43 KB | Flat (at class DTO floor) |
-| **1K rows, Zero-GC Struct** | *(didn't exist)* | *(didn't exist)* | **947.9 us / 142.19 KB** | 956.7 us / **142.19 KB** | **-45% vs. prev Sync / -66% vs. prev Async** |
-| *Control: Dapper 1K rows* | *4,345.2 us / 419.51 KB* | *3,528.1 us / 430.16 KB* | *990.5 us / 420.05 KB* | *998.3 us / 419.95 KB* | *Control unchanged (~420 KB)* |
+| **1 row, async** | 537.4 us / 5.99 KB | 711.7 us / 16.41 KB | 363.5 us / 5.93 KB | 370.9 us / 5.72 KB | -1% to -5% vs. Dec, **-64% to -65% vs. Jun** |
+| **1 row, sync** | *(n/a)* | *(n/a)* | 347.9 us / 4.32 KB | 349.4 us / 4.32 KB | **-28%** vs. the previous async method |
+| **100 rows, async** | 1,068.1 us / 43.66 KB | 1,087.9 us / 73.28 KB | 522.3 us / 31.57 KB | 537.4 us / 31.43 KB | **-28% vs. Dec, -57% vs. Jun** |
+| **100 rows, sync** | 3,748.3 us / 29.83 KB | 1,120.2 us / 34.38 KB | 515.3 us / 30.04 KB | 505.3 us / 30.04 KB | Same as Dec, **-13% vs. Jun** |
+| **1K rows, async** | 3,378.4 us / 414.41 KB | 3,385.2 us / 575.46 KB | 1,025.3 us / 260.96 KB | 942.3 us / 260.82 KB | **-37% vs. Dec, -55% vs. Jun** |
+| **1K rows, `ReadAllBufferedAsync`** | 3,209.6 us / 414.41 KB | 3,364.0 us / 575.47 KB | 988.0 us / 260.96 KB | 932.4 us / 260.82 KB | **-37% vs. Dec, -55% vs. Jun** |
+| **1K rows, sync (class)** | 2,308.9 us / 258.73 KB | 2,563.4 us / 263.78 KB | 960.2 us / 259.43 KB | 945.2 us / 259.43 KB | Same |
+| **1K rows, struct into `Span<T>`** | *(didn't exist)* | *(didn't exist)* | 935.8 us / 142.19 KB | 930.0 us / 142.19 KB | **-45%** vs. the previous sync class method |
+| *Control: Dapper 1K rows* | *4,345.2 us / 419.51 KB* | *3,528.1 us / 430.16 KB* | 1,044.8 us / 420.05 KB | 941.6 us / 419.95 KB | *Same* |
 
-> **Honest measurement note:** A large portion of the raw microsecond drop (~3,300 us -> ~960 us) is shared by the Dapper control due to SQL Server 2025, `Microsoft.Data.SqlClient 8.0.0`, `.NET 10.0.16`/`.NET 11.0.1`, P-core pinning, and proper warmup (`StdDev` dropped from 250-2,338 us down to 5-24 us). The pure ValueSql library wins proven against the Dapper control are:
-> 1. **37-55% lower async allocations** on 1K rows (eliminating double-buffering; ValueSql Async went from 1% better / 34% worse than Dapper to **38% less memory than Dapper**).
-> 2. **Async-vs-sync parity:** Previous ValueSql Async was 31-46% slower than Sync on 1K rows; now it matches Sync on .NET 10 and beats Sync on .NET 11.
-> 3. **100-row async flipped ahead of Dapper** (previously 7-17% slower than Dapper; now 3-5% faster with 35% less memory).
-> 4. **New 142.19 KB zero-GC struct tier** (**66% less memory than Dapper**).
-> Always benchmark against your own queries and workload.
+> **Honest measurement note:** Compare the memory columns, not the times. Dapper became 3-5 times faster as well, so most of the drop from about 3,300 us to about 1,000 us comes from SQL Server 2025, `Microsoft.Data.SqlClient 8.0.0`, the newer runtimes, P-core pinning and proper warmup. The control shows these improvements in ValueSql itself:
+> 1. **37-55% lower async allocations** for 1,000 rows. ValueSql async went from 1% better and 34% worse than Dapper to 38% better.
+> 2. **Async is as fast as sync** for 1,000 rows within the noise. It was 31-46% slower.
+> 3. **100-row async is as fast as Dapper** within the noise. It was 7-17% slower.
+> 4. **The struct methods** did not exist before. They need 66% less memory than Dapper.
+>
+> Always benchmark your own queries and workload.
+
+### Run the Benchmarks
+
+Docker is required for every suite except `--micro`:
+
+```bash
+dotnet run -c Release -f net11.0 --project test/perf/AdaskoTheBeAsT.ValueSql.PerformanceTest -- --quick
+```
+
+| Switch | Measures |
+|---|---|
+| `--quick` | Reading 1, 100 and 1,000 rows compared with Dapper and EF Core |
+| `--write` | Sending 1,000 rows as a TVP and with `SqlBulkCopy` (use Linux for realistic timings) |
+| `--lob` | Reading large binary and text values |
+| `--micro` | String cache, `ArrayBuffer<T>` and TVP adapters without a database |
+| `--large` | Reading large result sets |
+
+On .NET 10, the runtime's allocation counter sometimes returns zero or far too little for a benchmark that triggers garbage collections. Repeat the run when `Allocated` is `-` but the `Gen0` column is not.
 
 ### Optimization Techniques
 
 - **Single-pass readers:** `CollectionsMarshal.SetCount`/`AsSpan` sync paths and direct `List<T>` async paths eliminate intermediate buffer copies.
 - **`SequentialAccess | SingleResult` defaults:** `ValueSqlOptions.Default` streams TDS columns forward without buffering whole rows in `SqlClient`.
-- **Single-lookup nullable & binary reads:** `GetSql*` nullable getters (`GetNullableInt32`, `GetNullableGuid`, etc.) and `GetSqlBinary` avoid separate `IsDBNull` + `Get*` lookups.
+- **Single-lookup nullable reads:** `GetSql*` nullable getters (`GetNullableInt32`, `GetNullableGuid`, etc.) avoid separate `IsDBNull` + `Get*` lookups.
+- **Single-copy binary reads:** `GetBytesFast` and `GetNullableBytes` return the array `SqlClient` read for the row. `GetFieldValue<byte[]>` copies it a second time.
+- **`SqlDataRecord` TVPs:** `AddTableValuedParameter` reuses one record for all rows. When a TVP is a `DbDataReader` instead, `SqlClient` allocates an 8 KB buffer for every string and binary cell.
+- **Name lookups only when needed:** `ReadAllWithOrdinals*` compares column names in place and builds the `SqlClient` name lookup only when the order differs.
 - **Generated batch loops:** `ReadAllSync`, `ReadAllAsync`, `ReadAllInto`, and `ReadAllWithOrdinals*` hoist ordinals once and apply `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`.
 - **Low-level buffer access:** `nint` indexing, `MemoryMarshal.GetArrayDataReference`, `Unsafe.Add`, `[SkipLocalsInit]`, and `[MethodImpl(MethodImplOptions.NoInlining)]` throw helpers.
 - **Per-query string deduplication:** `ValueSqlStringCache` uses a 256-slot pooled direct-mapped table with Fibonacci/Murmur hash mixing to deduplicate low-cardinality columns without polluting the global intern pool.
@@ -113,9 +186,9 @@ Measured on the same Intel Core i9-13980HX machine against two saved previous ba
 - **Zero Reflection & AOT-Compatible:** All mappers, TVP readers, and `MERGE` helpers are generated at compile time via Roslyn source generators and registered in `ValueSqlMapperRegistry<T>`.
 - **Modern C# DTO Support:** Supports classes, structs, positional `record` / `readonly record struct` types (constructor parameters + `init` properties), inherited public properties, and nested types.
 - **Flexible Ordinal Access:** `MapFast` / `ReadAllSync` / `ReadAllAsync` use compile-time positions; `Ordinals` + `MapWithOrdinals` / `ReadAllWithOrdinals*` resolve ordinals once per reader for `SELECT *` (with `Ordinals.IsSequential` fast-path detection).
-- **Zero-GC Row & BLOB Consumption:** `ReadAllInto(Span<T>)`, `ForEachSync` (`IValueSqlRowVisitor<T>`), `EnumerateSync` (`ref struct`), reusable `ArrayBuffer<T>`, and zero-copy BLOB streaming (`IBufferWriter<byte>`, RAII `RentedBytes`).
+- **Zero-GC Row & BLOB Consumption:** `ReadAllInto(Span<T>)`, `ForEachSync` (`IValueSqlRowVisitor<T>`), `EnumerateSync` (`ref struct`), reusable `ArrayBuffer<T>`, and pooled BLOB reads (`RecyclableMemoryStream`, RAII `RentedBytes`) that allocate no value array with `SequentialAccess`.
 - **String Deduplication:** Mark low-cardinality columns with `[ValueSqlColumn(Deduplicate = true)]` to deduplicate retained strings via pooled `ValueSqlStringCache`.
-- **TVP Streaming & `MERGE` Generation:** `[ValueSqlTvp]` generates a zero-alloc `DbDataReader` (`ToDataReader()`) for `SqlBulkCopy` and `SqlDbType.Structured` streaming (plus `ToSqlDataRecords()`), and `[ValueSqlMerge]` generates SQL Server `MERGE` helpers.
+- **TVP, Bulk Copy & `MERGE` Generation:** `[ValueSqlTvp]` generates `ToSqlDataRecords()` for table-valued parameters (`AddTableValuedParameter`) and a streaming `DbDataReader` (`ToDataReader()`) for `SqlBulkCopy`. `[ValueSqlMerge]` generates SQL Server `MERGE` helpers.
 - **Flexible APIs:** Sync/async, single-row (`QueryFirstOrDefault*` & `QueryFirstOrDefaultStruct*`), buffered/streaming, and single-round-trip `NextResult` pagination (`QueryPaged*`).
 
 ---
@@ -126,9 +199,16 @@ Measured on the same Intel Core i9-13980HX machine against two saved previous ba
 dotnet add package AdaskoTheBeAsT.ValueSql.SqlServer
 ```
 
-For .NET 10.0 / .NET 11.0 runtime helpers (`ValueSqlReader`, `ValueSqlBulkReader`, `ArrayBuffer<T>`, `ValueSqlStringCache`, `RentedBytes`):
+For .NET 10.0 / .NET 11.0 runtime helpers (`ValueSqlReader`, `ValueSqlBulkReader`, `AddTableValuedParameter`, `ArrayBuffer<T>`, `ValueSqlStringCache`, `RentedBytes`):
 ```bash
 dotnet add package AdaskoTheBeAsT.ValueSql.Runtime
+```
+
+The generated code uses `[SkipLocalsInit]`, so the project that contains your DTOs must allow unsafe blocks. Without this setting the build fails with `CS0227`:
+```xml
+<PropertyGroup>
+  <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+</PropertyGroup>
 ```
 
 ---
@@ -306,50 +386,74 @@ public async IAsyncEnumerable<Product> StreamAllAsync(
 
 `MapFast` and `ReadAllSync`/`ReadAllAsync` read columns by hard-coded position in property-declaration order. When column order may differ (such as `SELECT *`), use the generated `Ordinals` struct or `ReadAllWithOrdinalsSync`/`ReadAllWithOrdinalsAsync`. Each `Ordinals` instance is local and thread-safe, and automatically detects sequential layouts via `Ordinals.IsSequential`.
 
+Open the reader **without** `SequentialAccess`. That flag only allows reading columns from left to right, so a reordered column list would throw `InvalidOperationException`:
+
 ```csharp
-await using var reader = await command.ExecuteReaderAsync(
-    CommandBehavior.SequentialAccess | CommandBehavior.SingleResult, ct);
+await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleResult, ct);
 
 var mapper = default(ProductMapper);
 List<Product> results = await mapper.ReadAllWithOrdinalsAsync(reader, cancellationToken: ct);
 ```
 
-### TVP Streaming (`ToDataReader`) & `SqlBulkCopy`
+### Sending Rows: `SqlBulkCopy` & Table-Valued Parameters
 
-Decorate a DTO with `[ValueSqlTvp]` to generate a `DbDataReader`-backed streaming adapter (`ToDataReader`) and `SqlDataRecord` enumerator (`ToSqlDataRecords`):
+Decorate a DTO with `[ValueSqlTvp]`. The default mode generates `ToSqlDataRecords` for table-valued parameters. `TvpGenerationMode.Both` adds `ToDataReader` for `SqlBulkCopy`:
 
 ```csharp
-[ValueSqlTvp(TypeName = "dbo.ProductTvp")]
+using AdaskoTheBeAsT.ValueSql.Attributes;
+
+[ValueSqlTvp("dbo.ProductTvp", GenerationMode = TvpGenerationMode.Both)]
 public class Product { /* ... */ }
+```
 
-var tvpMapper = default(ProductTvpMapper);
+Use `ToDataReader` for `SqlBulkCopy` and `AddTableValuedParameter` for a TVP:
 
-// Stream directly into SqlBulkCopy (0 B reader allocation via stack allocation, ~460 ns for 1K rows)
-using var dataReader = tvpMapper.ToDataReader(products);
+```csharp
+using AdaskoTheBeAsT.ValueSql.Runtime;
+
+// SqlBulkCopy: columns are matched by position, so add ColumnMappings if the table order differs
+using var dataReader = default(ProductTvpMapper).ToDataReader(products);
 using var bulkCopy = new SqlBulkCopy(connection) { DestinationTableName = "dbo.Products" };
 await bulkCopy.WriteToServerAsync(dataReader, ct);
 
-// Or pass directly as a SqlDbType.Structured TVP parameter
-var param = command.Parameters.Add("@Items", SqlDbType.Structured);
-param.TypeName = "dbo.ProductTvp";
-param.Value = tvpMapper.ToDataReader(products);
+// Table-valued parameter: the property order must match the table type
+await using var command = connection.CreateCommand();
+command.CommandText = "INSERT INTO dbo.Products SELECT * FROM @Items";
+command.Parameters.AddTableValuedParameter("@Items", products, default(ProductTvpMapper));
+await command.ExecuteNonQueryAsync(ct);
 ```
 
-### Zero-Copy BLOB Reading (`RentedBytes` & `RecyclableMemoryStream`)
+- An empty collection is sent as an empty table. Assigning an empty `ToSqlDataRecords` sequence to `SqlParameter.Value` yourself makes `SqlClient` throw.
+- A lazy query is copied to a list first, because `SqlClient` enumerates the rows twice.
+- `ToDataReader` also works as a TVP value, but it allocates over 100 times as much memory (see the write benchmarks above).
+
+### Reading BLOBs (`RentedBytes` & `RecyclableMemoryStream`)
+
+Open the reader with `SequentialAccess`. The bytes then go from the network buffer into pooled memory, and no array is allocated for the value. Without that flag `SqlClient` has already allocated the array, and these methods use it without copying it again.
 
 ```csharp
 using AdaskoTheBeAsT.ValueSql.Runtime.Buffering;
 
-// RAII pooled buffer (automatically returns to ArrayPool<byte>.Shared on Dispose)
+// RAII handle: Dispose returns a rented buffer to ArrayPool<byte>.Shared
 using var payload = reader.GetBinaryAsRentedBytes(ordinal);
 if (!payload.IsEmpty)
 {
     Process(payload.Span);
 }
+```
 
-// Or stream directly into a RecyclableMemoryStream via IBufferWriter<byte> (returns null without renting on DBNull)
+```csharp
+using AdaskoTheBeAsT.ValueSql.Runtime.Buffering;
+
+// Or copy into a pooled RecyclableMemoryStream (null for DBNull)
 await using var stream = await reader.GetBinaryAsStreamOrNullAsync(ordinal, ct);
 ```
+
+`GetBytesFast` and `GetNullableBytes` return a normal `byte[]` that you can keep. Every row gets its own array. Without `SequentialAccess`, reading the same column of the same row twice returns the same array, so copy it before changing it.
+
+### Large Values and Async
+
+Keep `SequentialAccess` (the `ValueSqlOptions.Default` setting) when you read multi-megabyte values with async methods. Without it, `SqlClient` 8.0.0 re-reads the packets it has already received each time it waits for more data. The large-value benchmarks above show the cost for one 5 MB `nvarchar(max)` value.
 
 ### Pagination with Total Count (`NextResult` Pattern)
 
@@ -375,7 +479,7 @@ Console.WriteLine($"Items: {result.Items.Count}, Total: {result.TotalCount}, Has
 
 | Scenario | Recommendation | Why |
 |----------|----------------|-----|
-| **ASP.NET Core Web API / gRPC / Blazor Server** | **Async** | Thread-pool scalability under concurrency; on .NET 11 with `runtime-async=on`, async matches or beats sync even on single-request latency |
+| **ASP.NET Core Web API / gRPC / Blazor Server** | **Async** | Thread-pool scalability under concurrency. The extra cost is small: about 5% for one row, nothing measurable for 1,000 rows |
 | **Background Jobs / Console Tools / Batch ETL** | **Sync** | Zero async overhead, lowest single-row allocation (4.32 KB), works with `ref struct` `EnumerateSync` and `Span<T>` `ReadAllInto` |
 
 ---
@@ -385,6 +489,8 @@ Console.WriteLine($"Items: {result.Items.Count}, Total: {result.TotalCount}, Has
 For a model with `[ValueSqlMapper]`:
 
 ```csharp
+using AdaskoTheBeAsT.ValueSql.Attributes;
+
 [ValueSqlMapper]
 public class Product
 {
@@ -408,7 +514,7 @@ ValueSql generates a `readonly struct ProductMapper` with:
 
 ### Column Name Mapping & Deduplication
 
-Use `[Column]` (DataAnnotations) or `[ValueSqlColumn]` for custom column names and string deduplication, and `[ValueSqlIgnore]` to exclude computed properties:
+Use `[ValueSqlColumn]` for custom column names and string deduplication, and `[ValueSqlIgnore]` to exclude computed properties:
 
 ```csharp
 using AdaskoTheBeAsT.ValueSql.Attributes;
@@ -453,7 +559,8 @@ AdaskoTheBeAsT.ValueSql/
 │   │   ├── ValueSqlMapperRegistry.cs      # AOT-safe O(1) static generic mapper registry
 │   │   ├── ValueSqlRowEnumerator.cs       # Zero-GC ref struct enumerator
 │   │   ├── IValueSqlRowVisitor.cs         # Zero-GC struct row visitor contract
-│   │   ├── UnsafeReaderExtensions.cs      # Single-lookup GetSql* nullable & GetSqlBinary helpers
+│   │   ├── UnsafeReaderExtensions.cs      # Single-lookup GetSql* nullable & single-copy binary helpers
+│   │   ├── SqlParameterCollectionExtensions.cs # AddTableValuedParameter
 │   │   └── Buffering/                     # ArrayBuffer<T>, BinaryReaderExtensions, RentedBytes
 │   │
 │   ├── AdaskoTheBeAsT.ValueSql.Shared/    # Shared incremental source-generator pipeline
@@ -476,7 +583,7 @@ AdaskoTheBeAsT.ValueSql/
 | Direct `SqlDataReader` + `SequentialAccess` | Yes | No | No |
 | Zero-GC `Span<T>` / visitor / `ArrayBuffer<T>` | Yes | No | No |
 | Per-query string deduplication | Yes | No | No |
-| Generated TVP `DbDataReader` streaming & `MERGE` | Yes | No | No |
+| Generated TVP, `SqlBulkCopy` & `MERGE` code | Yes | No | No |
 | Memory efficiency (1K rows) | **142 KB (struct) / 259 KB (class)** | 420 KB | 686 KB |
 
 ---
@@ -487,8 +594,8 @@ AdaskoTheBeAsT.ValueSql/
 - [x] Column-order-independent mapping (`Ordinals` + `MapWithOrdinals` / `ReadAllWithOrdinals*`)
 - [x] Positional `record` / `readonly record struct` & inheritance support
 - [x] Single-pass bulk reader & zero-GC `Span<T>` / visitor / `ArrayBuffer<T>` / `ref struct` enumerator APIs
-- [x] Pooled string deduplication (`ValueSqlStringCache`) & zero-copy BLOB streaming (`RentedBytes`)
-- [x] TVP `DbDataReader` streaming (`SqlBulkCopy` / `SqlDbType.Structured`) & `MERGE` generator
+- [x] Pooled string deduplication (`ValueSqlStringCache`) & pooled BLOB reads (`RentedBytes`)
+- [x] Table-valued parameters (`SqlDataRecord`), `SqlBulkCopy` streaming (`DbDataReader`) & `MERGE` generator
 - [ ] PostgreSQL provider
 - [ ] MySQL provider
 - [ ] Batch command support

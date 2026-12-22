@@ -76,6 +76,9 @@ public class QuickBenchmarks
         return await ValueSqlReader.QueryFirstOrDefaultAsync<Product, ProductMapper>(connection, Query1, default, cancellationToken: CancellationToken).ConfigureAwait(false);
     }
 
+    [Benchmark(Description = "ValueSql ReadAllWithOrdinalsSync - 1 row")]
+    public List<Product> ValueSqlReadAllWithOrdinalsSync_1() => ReadAllWithOrdinals(Query1, 1);
+
     [Benchmark(Description = "Dapper - 1 row")]
     public async Task<Product?> Dapper_1()
     {
@@ -154,6 +157,9 @@ public class QuickBenchmarks
         var mapper = default(ProductMapper);
         return await mapper.ReadAllAsync(reader, 1000, CancellationToken).ConfigureAwait(false);
     }
+
+    [Benchmark(Description = "ValueSql ReadAllWithOrdinalsSync - 1K rows")]
+    public List<Product> ValueSqlReadAllWithOrdinalsSync_1K() => ReadAllWithOrdinals(Query1K, 1000);
 
     [Benchmark(Description = "ValueSql Buffered - 1K rows")]
     public async ValueTask<List<Product>> ValueSqlBuffered_1K()
@@ -240,6 +246,17 @@ public class QuickBenchmarks
     {
         await using var context = new ProductDbContext(_dbContextOptions);
         return await context.Products.AsNoTracking().Take(1000).ToListAsync(CancellationToken).ConfigureAwait(false);
+    }
+
+    // Without SequentialAccess, because a reordered column list could not be read by name with it.
+    private List<Product> ReadAllWithOrdinals(string sql, int estimatedCount)
+    {
+        using var connection = new SqlConnection(_connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        using var reader = command.ExecuteReader(CommandBehavior.SingleResult);
+        return default(ProductMapper).ReadAllWithOrdinalsSync(reader, estimatedCount);
     }
 
     private struct SumPriceVisitor : IValueSqlRowVisitor<ProductStruct>

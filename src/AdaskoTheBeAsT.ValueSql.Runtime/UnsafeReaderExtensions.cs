@@ -8,7 +8,7 @@ namespace AdaskoTheBeAsT.ValueSql.Runtime;
 /// Reader extension helpers used by generated mappers.
 /// Nullable helpers leverage <c>SqlDataReader.GetSql*</c> single-lookup getters where SQL types match
 /// cleanly (avoiding redundant <c>IsDBNull</c> + <c>Get*</c> double column reads), and <see cref="GetBytesFast"/>
-/// / <see cref="GetNullableBytes"/> use <c>GetSqlBinary</c> to bypass generic <c>GetFieldValue&lt;byte[]&gt;</c> dispatch.
+/// / <see cref="GetNullableBytes"/> return the array SqlClient read for the row instead of copying it.
 /// <see cref="GetCharFast"/>/<see cref="GetNullableChar"/> work around <c>SqlDataReader.GetChar</c> throwing at runtime.
 /// </summary>
 public static class UnsafeReaderExtensions
@@ -123,19 +123,27 @@ public static class UnsafeReaderExtensions
         return reader.IsDBNull(ordinal) ? null : reader.GetTimeSpan(ordinal);
     }
 
+    /// <summary>
+    /// Reads a binary column without the second copy that <c>GetFieldValue&lt;byte[]&gt;</c> and <c>SqlBinary.Value</c> make.
+    /// Every row gets its own array. Without <c>SequentialAccess</c>, reading the same column of the same row
+    /// again returns the same array, so copy it before changing it.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SkipLocalsInit]
     public static byte[] GetBytesFast(this SqlDataReader reader, int ordinal)
     {
-        return reader.GetSqlBinary(ordinal).Value;
+        return reader.GetSqlBinary(ordinal).GetBackingArray();
     }
 
+    /// <summary>
+    /// Reads a nullable binary column like <see cref="GetBytesFast"/>, returning <see langword="null"/> for <c>DBNull</c>.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SkipLocalsInit]
     public static byte[]? GetNullableBytes(this SqlDataReader reader, int ordinal)
     {
         var value = reader.GetSqlBinary(ordinal);
-        return value.IsNull ? null : value.Value;
+        return value.IsNull ? null : value.GetBackingArray();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

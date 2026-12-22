@@ -319,6 +319,7 @@ public static class SqlServerTvpMapperClassGenerator
 
         GenerateDataReaderHeader(sb, tvpType.TypeReference, tvpType.DataReaderName);
         GenerateDataReaderArrays(sb, properties);
+        GenerateBooleanBoxes(sb, properties);
         GenerateDataReaderProperties(sb, properties.Count);
         GenerateDataReaderGetValue(sb, properties);
         GenerateDataReaderHelperMethods(sb, properties);
@@ -409,6 +410,22 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine();
     }
 
+    private static void GenerateBooleanBoxes(StringBuilder sb, EquatableArray<PropertyColumnInfo> properties)
+    {
+        for (var i = 0; i < properties.Count; i++)
+        {
+            if (!properties[i].IsEnum &&
+                ClrTypes.TryGetValue(NormalizeBaseType(properties[i].PropertyType), out var spec) &&
+                spec.ValueKind == SqlServerTvpValueKind.Boolean)
+            {
+                sb.AppendLine("    private static readonly object BoxedTrue = true;");
+                sb.AppendLine("    private static readonly object BoxedFalse = false;");
+                sb.AppendLine();
+                return;
+            }
+        }
+    }
+
     private static void GenerateDataReaderProperties(StringBuilder sb, int fieldCount)
     {
         sb.AppendInterpolatedLine($"    public override int FieldCount => {fieldCount.ToString(CultureInfo.InvariantCulture)};");
@@ -484,7 +501,11 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine(BlockOpenBrace);
         for (var i = 0; i < properties.Count; i++)
         {
-            var valueExpr = GetValueExpression(properties[i]);
+            // One object arm makes the whole switch expression an object. Without it C# widens all-numeric arms
+            // to their common type, so an int column next to a long one would be boxed as long.
+            var valueExpr = i == 0
+                ? $"(object)({GetValueExpression(properties[i])})"
+                : GetValueExpression(properties[i]);
             sb.AppendInterpolatedLine($"            {i.ToString(CultureInfo.InvariantCulture)} => {valueExpr},");
         }
 
@@ -505,7 +526,7 @@ public static class SqlServerTvpMapperClassGenerator
         RegisterClrType(map, new SqlServerTvpTypeSpec("int", "SqlDbType.Int", "SetInt32", isEnumUnderlying: true), "ushort", "System.UInt16");
         RegisterClrType(map, new SqlServerTvpTypeSpec("long", "SqlDbType.BigInt", "SetInt64", isEnumUnderlying: true), "uint", "System.UInt32");
         RegisterClrType(map, new SqlServerTvpTypeSpec(DecimalType, "SqlDbType.Decimal", "SetDecimal", isEnumUnderlying: true), "ulong", "System.UInt64");
-        RegisterClrType(map, new SqlServerTvpTypeSpec("bool", "SqlDbType.Bit", "SetBoolean"), "bool", "System.Boolean");
+        RegisterClrType(map, new SqlServerTvpTypeSpec("bool", "SqlDbType.Bit", "SetBoolean", SqlServerTvpValueKind.Boolean), "bool", "System.Boolean");
         RegisterClrType(map, new SqlServerTvpTypeSpec(StringType, "SqlDbType.NChar", "SetString", SqlServerTvpValueKind.Char), "char", "System.Char");
         RegisterClrType(map, new SqlServerTvpTypeSpec(StringType, SqlDbTypeNVarChar, "SetString", SqlServerTvpValueKind.String), StringType, "System.String");
         RegisterClrType(map, new SqlServerTvpTypeSpec(DecimalType, "SqlDbType.Decimal", "SetDecimal"), DecimalType, "System.Decimal");
@@ -546,6 +567,10 @@ public static class SqlServerTvpMapperClassGenerator
         ClrTypes.TryGetValue(NormalizeBaseType(prop.PropertyType), out var spec);
         return spec.ValueKind switch
         {
+            SqlServerTvpValueKind.Boolean => FormatNullableValue(
+                prop,
+                $"(item.{prop.PropertyName}.Value ? BoxedTrue : BoxedFalse)",
+                $"item.{prop.PropertyName} ? BoxedTrue : BoxedFalse"),
             SqlServerTvpValueKind.SByte => FormatNullableValue(
                 prop,
                 $"(short)item.{prop.PropertyName}.Value",

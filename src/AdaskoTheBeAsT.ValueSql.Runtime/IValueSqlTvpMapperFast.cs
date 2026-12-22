@@ -25,6 +25,10 @@ public interface IValueSqlTvpMapperFast<in T>
     /// Converts a collection to IEnumerable&lt;SqlDataRecord&gt; for TVP parameter.
     /// Streams records one at a time - no buffering, minimal allocations.
     /// </summary>
+    /// <remarks>
+    /// SqlClient throws for a parameter whose record sequence is empty.
+    /// <see cref="SqlParameterCollectionExtensions.AddTableValuedParameter{T,TMapper}"/> handles that case.
+    /// </remarks>
     /// <example>
     /// <code>
     /// var mapper = default(ProductTvpMapper);

@@ -18,12 +18,7 @@ namespace AdaskoTheBeAsT.ValueSql.Attributes;
 /// }
 ///
 /// // Usage:
-/// var tvpMapper = default(ProductTvpMapper);
-/// var parameter = new SqlParameter("@products", SqlDbType.Structured)
-/// {
-///     TypeName = "dbo.ProductTableType",
-///     Value = tvpMapper.ToSqlDataRecords(products)
-/// };
+/// command.Parameters.AddTableValuedParameter("@products", products, default(ProductTvpMapper));
 /// </code>
 /// </example>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false)]

@@ -8,14 +8,14 @@ public enum TvpGenerationMode
     /// <summary>
     /// Generate IEnumerable&lt;SqlDataRecord&gt; - fastest approach, recommended for most scenarios.
     /// Uses SqlMetaData for column definitions and streams records without buffering.
-    /// Best for: Stored procedure parameters, bulk operations.
+    /// Best for: Table-valued parameters.
     /// </summary>
     SqlDataRecord = 0,
 
     /// <summary>
-    /// Generate DbDataReader-based TVP using custom IDataReader implementation.
-    /// Useful for scenarios requiring IDataReader interface compatibility.
-    /// Streams data without buffering, similar performance to SqlDataRecord.
+    /// Generate a streaming DbDataReader over the collection.
+    /// Best for: SqlBulkCopy and other consumers of IDataReader.
+    /// Avoid it for table-valued parameters: SqlClient allocates an 8 KB buffer for every string and binary cell.
     /// </summary>
     DbDataReader = 1,
 
