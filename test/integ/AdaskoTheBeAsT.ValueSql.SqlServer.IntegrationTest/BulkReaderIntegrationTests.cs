@@ -23,9 +23,8 @@ public sealed class BulkReaderIntegrationTests(SqlServerContainerFixture fixture
     private const int GeneratedRowCount = 1000;
 
     private const string SelectGeneratedRows =
-        "SELECT TOP (1000) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS INT) AS Id, N'Name' AS Name, " +
-        "CAST(NULL AS NVARCHAR(100)) AS Nickname, CAST(1 AS BIT) AS IsActive " +
-        "FROM sys.all_columns a CROSS JOIN sys.all_columns b ORDER BY Id";
+        "SELECT value AS Id, N'Name' AS Name, CAST(NULL AS NVARCHAR(100)) AS Nickname, CAST(1 AS BIT) AS IsActive " +
+        "FROM GENERATE_SERIES(1, 1000) ORDER BY value";
 
     private static readonly int[] AllPersonIds = [1, 2, 3, 4, 5];
 
