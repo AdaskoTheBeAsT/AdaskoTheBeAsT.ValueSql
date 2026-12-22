@@ -255,9 +255,9 @@ public sealed class BulkReaderIntegrationTests(SqlServerContainerFixture fixture
         }
         finally
         {
-            foreach (var row in rows)
+            foreach (var (_, binaryData) in rows)
             {
-                await row.BinaryData.DisposeAsync();
+                await binaryData.DisposeAsync();
             }
         }
     }
