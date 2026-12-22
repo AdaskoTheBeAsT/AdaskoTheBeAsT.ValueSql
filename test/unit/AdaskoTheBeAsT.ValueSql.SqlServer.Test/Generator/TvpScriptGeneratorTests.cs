@@ -136,8 +136,9 @@ public sealed class TvpScriptGeneratorTests
             "System.DateTimeOffset", "System.Guid", "byte[]", "System.TimeSpan", "System.DateOnly", "Sample.Unknown",
         ];
 
-        clrTypes.Select(static clrType => GetExpectedHash(Column("Value", clrType)))
-            .Should().OnlyHaveUniqueItems();
+        var hashes = clrTypes.Select(static clrType => GetExpectedHash(Column("Value", clrType))).ToArray();
+
+        hashes.Should().OnlyHaveUniqueItems();
     }
 
     [Theory]
@@ -171,7 +172,7 @@ public sealed class TvpScriptGeneratorTests
     {
         const string marker = "DECLARE @ExpectedHash NVARCHAR(64) = '";
         var script = GenerateScript([column]);
-        var start = script.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
-        return script[start..script.IndexOf('\'', start)];
+        var hashOnwards = script.AsSpan(script.IndexOf(marker, StringComparison.Ordinal) + marker.Length);
+        return hashOnwards[..hashOnwards.IndexOf('\'')].ToString();
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using AdaskoTheBeAsT.ValueSql.SourceGenerator;
 using AwesomeAssertions;
 using Xunit;
@@ -122,7 +123,8 @@ public sealed class TvpTypeMappingTests
         true, (byte)1, (short)-2, (short)3, 4, 5, 6L, 7L, 8m, 9.5f, 10.5d, 11.25m, "C", "text",
         new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Unspecified),
         new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(1)),
-        new Guid("11111111-2222-3333-4444-555555555555"), new TimeSpan(1, 2, 3),
+        new Guid(0x11111111, 0x2222, 0x3333, 0x44, 0x44, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55),
+        new TimeSpan(1, 2, 3),
         new DateTime(2026, 5, 6, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(7, 8, 9), new byte[] { 1, 2 }, "boxed",
     ];
 
@@ -245,7 +247,8 @@ public sealed class TvpTypeMappingTests
         var generated = Generate([property]);
 
         generated.Should().Contain($"new SqlMetaData(\"Value\", SqlDbType.{expectedMetaData}");
-        generated.Should().Contain($"table.Rows.Add(\"Value\", 0, {expectedColumnSize}, ");
+        generated.Should()
+            .Contain(string.Create(CultureInfo.InvariantCulture, $"table.Rows.Add(\"Value\", 0, {expectedColumnSize}, "));
     }
 
     [Theory]
@@ -254,10 +257,10 @@ public sealed class TvpTypeMappingTests
     [InlineData("int?")]
     public void Generate_ShouldUnwrapNullableTypeNames(string typeName)
     {
-        IList<PropertyColumnInfo> properties = new List<PropertyColumnInfo>
-        {
+        IList<PropertyColumnInfo> properties =
+        [
             new("Value", typeName, "Value", ordinal: null, isNullable: true),
-        };
+        ];
 
         Generate(properties)
             .Should().Contain("if (item.Value.HasValue) record.SetInt32(0, item.Value.Value); else record.SetDBNull(0);");

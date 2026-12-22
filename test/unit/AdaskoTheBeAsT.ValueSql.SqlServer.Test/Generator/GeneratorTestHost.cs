@@ -38,8 +38,8 @@ internal static class GeneratorTestHost
             References,
             new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
-                nullableContextOptions: NullableContextOptions.Enable,
-                allowUnsafe: true));
+                allowUnsafe: true,
+                nullableContextOptions: NullableContextOptions.Enable));
 
     public static SyntaxTree ParseText(string source, CancellationToken cancellationToken)
         => CSharpSyntaxTree.ParseText(source, ParseOptions, cancellationToken: cancellationToken);

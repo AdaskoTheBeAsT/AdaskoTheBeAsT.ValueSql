@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using AwesomeAssertions;
 using Xunit;
@@ -165,7 +166,7 @@ public sealed class TvpGenerationTests
     {
         var properties = string.Join(
             '\n',
-            Enumerable.Range(0, columnCount).Select(static i => $"public int Column{i} {{ get; set; }}"));
+            Enumerable.Range(0, columnCount).Select(static i => string.Create(CultureInfo.InvariantCulture, $"public int Column{i} {{ get; set; }}")));
         var source = $$"""
             using AdaskoTheBeAsT.ValueSql.Attributes;
 

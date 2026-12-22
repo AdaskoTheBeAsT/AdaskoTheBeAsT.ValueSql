@@ -94,7 +94,8 @@ public sealed class MapperTypeMappingTests
     private static readonly object?[] ExpectedValues =
     [
         true, (byte)1, (short)2, 3, 4L, 5.5f, 6.5d, 7.5m, "text", new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Unspecified),
-        new Guid("11111111-2222-3333-4444-555555555555"), new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(1)),
+        new Guid(0x11111111, 0x2222, 0x3333, 0x44, 0x44, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55),
+        new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(1)),
         new TimeSpan(1, 2, 3), new DateOnly(2026, 5, 6), new TimeOnly(7, 8, 9), 'Z', new byte[] { 1, 2 }, "boxed", 8u,
     ];
 

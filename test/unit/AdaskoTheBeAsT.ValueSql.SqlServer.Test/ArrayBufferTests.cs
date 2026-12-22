@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using AdaskoTheBeAsT.ValueSql.Runtime.Buffering;
 using AwesomeAssertions;
@@ -15,10 +16,12 @@ public sealed class ArrayBufferTests
         buffer.Capacity.Should().Be(0);
 
         var expected = Enumerable.Range(0, 100).ToArray();
+#pragma warning disable RCS1235 // The test verifies growth through Add, so AddRange must not replace it
         foreach (var item in expected)
         {
             buffer.Add(item);
         }
+#pragma warning restore RCS1235
 
         buffer.Count.Should().Be(expected.Length);
         buffer.Capacity.Should().BeGreaterThanOrEqualTo(expected.Length);
@@ -30,7 +33,7 @@ public sealed class ArrayBufferTests
     {
         using var buffer = new ArrayBuffer<string>(1);
         buffer.Add("first");
-        var items = Enumerable.Range(0, 200).Select(static i => $"item-{i}").ToArray();
+        var items = Enumerable.Range(0, 200).Select(static i => string.Create(CultureInfo.InvariantCulture, $"item-{i}")).ToArray();
 
         buffer.AddRange(items);
 

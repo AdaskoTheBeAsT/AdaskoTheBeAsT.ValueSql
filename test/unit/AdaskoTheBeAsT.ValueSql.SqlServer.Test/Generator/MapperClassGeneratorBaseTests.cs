@@ -28,11 +28,11 @@ public sealed class MapperClassGeneratorBaseTests
             }
 
             """;
-        IReadOnlyList<PropertyColumnInfo> properties = new List<PropertyColumnInfo>
-        {
+        IReadOnlyList<PropertyColumnInfo> properties =
+        [
             new("Id", "int", "Id", ordinal: null, isNullable: false),
             new("Name", "string", "Name", ordinal: null, isNullable: true),
-        };
+        ];
 
         var generated = new MinimalMapperClassGenerator().Generate("Sample", "Item", properties);
 

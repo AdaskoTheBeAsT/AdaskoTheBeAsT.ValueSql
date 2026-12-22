@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using AwesomeAssertions;
 using Xunit;
@@ -318,7 +319,7 @@ public sealed class MapperGenerationTests
     {
         var properties = string.Join(
             '\n',
-            Enumerable.Range(0, columnCount).Select(static i => $"public int P{i} {{ get; set; }}"));
+            Enumerable.Range(0, columnCount).Select(static i => string.Create(CultureInfo.InvariantCulture, $"public int P{i} {{ get; set; }}")));
         var source = $$"""
             namespace Sample;
 
