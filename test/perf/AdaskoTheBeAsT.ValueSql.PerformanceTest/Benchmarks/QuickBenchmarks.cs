@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using AdaskoTheBeAsT.ValueSql.PerformanceTest.Entities;
 using AdaskoTheBeAsT.ValueSql.PerformanceTest.Infrastructure;
@@ -28,9 +29,12 @@ public class QuickBenchmarks
 
     private DatabaseSetup? _setup;
     private string _connectionString = string.Empty;
-    private DbContextOptions<ProductDbContext> _dbContextOptions = new DbContextOptions<ProductDbContext>();
+    private DbContextOptions<ProductDbContext> _dbContextOptions = new();
     private ProductStruct[] _reusableStructBuffer = [];
     private ArrayBuffer<ProductStruct> _reusableArrayBuffer = new(0);
+
+    [BenchmarkCancellation]
+    public CancellationToken CancellationToken { get; set; }
 
     [GlobalSetup]
     public async Task SetupAsync()
@@ -68,22 +72,22 @@ public class QuickBenchmarks
     public async ValueTask<Product?> ValueSqlAsync_1()
     {
         await using var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-        return await ValueSqlReader.QueryFirstOrDefaultAsync<Product, ProductMapper>(connection, Query1, default).ConfigureAwait(false);
+        await connection.OpenAsync(CancellationToken).ConfigureAwait(false);
+        return await ValueSqlReader.QueryFirstOrDefaultAsync<Product, ProductMapper>(connection, Query1, default, cancellationToken: CancellationToken).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "Dapper - 1 row")]
     public async Task<Product?> Dapper_1()
     {
         await using var connection = new SqlConnection(_connectionString);
-        return await connection.QueryFirstOrDefaultAsync<Product>(Query1).ConfigureAwait(false);
+        return await connection.QueryFirstOrDefaultAsync<Product>(new CommandDefinition(Query1, cancellationToken: CancellationToken)).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "EF Core - 1 row")]
     public async Task<Product?> EfCore_1()
     {
         await using var context = new ProductDbContext(_dbContextOptions);
-        return await context.Products.AsNoTracking().FirstOrDefaultAsync().ConfigureAwait(false);
+        return await context.Products.AsNoTracking().FirstOrDefaultAsync(CancellationToken).ConfigureAwait(false);
     }
 
     // --- 100 rows ---
@@ -103,27 +107,27 @@ public class QuickBenchmarks
     public async ValueTask<List<Product>> ValueSqlReadAllAsync_100()
     {
         await using var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
+        await connection.OpenAsync(CancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = Query100;
-        await using var reader = await command.ExecuteReaderAsync(FastBehavior).ConfigureAwait(false);
+        await using var reader = await command.ExecuteReaderAsync(FastBehavior, CancellationToken).ConfigureAwait(false);
         var mapper = default(ProductMapper);
-        return await mapper.ReadAllAsync(reader, 100).ConfigureAwait(false);
+        return await mapper.ReadAllAsync(reader, 100, CancellationToken).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "Dapper - 100 rows")]
     public async Task<List<Product>> Dapper_100()
     {
         await using var connection = new SqlConnection(_connectionString);
-        var result = await connection.QueryAsync<Product>(Query100).ConfigureAwait(false);
-        return result.ToList();
+        var result = await connection.QueryAsync<Product>(new CommandDefinition(Query100, cancellationToken: CancellationToken)).ConfigureAwait(false);
+        return [.. result];
     }
 
     [Benchmark(Description = "EF Core - 100 rows")]
     public async Task<List<Product>> EfCore_100()
     {
         await using var context = new ProductDbContext(_dbContextOptions);
-        return await context.Products.AsNoTracking().Take(100).ToListAsync().ConfigureAwait(false);
+        return await context.Products.AsNoTracking().Take(100).ToListAsync(CancellationToken).ConfigureAwait(false);
     }
 
     // --- 1K rows (direct comparison vs baseline + new zero-GC / dedup / struct modes) ---
@@ -143,23 +147,23 @@ public class QuickBenchmarks
     public async ValueTask<List<Product>> ValueSqlReadAllAsync_1K()
     {
         await using var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
+        await connection.OpenAsync(CancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = Query1K;
-        await using var reader = await command.ExecuteReaderAsync(FastBehavior).ConfigureAwait(false);
+        await using var reader = await command.ExecuteReaderAsync(FastBehavior, CancellationToken).ConfigureAwait(false);
         var mapper = default(ProductMapper);
-        return await mapper.ReadAllAsync(reader, 1000).ConfigureAwait(false);
+        return await mapper.ReadAllAsync(reader, 1000, CancellationToken).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "ValueSql Buffered - 1K rows")]
     public async ValueTask<List<Product>> ValueSqlBuffered_1K()
     {
         await using var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
+        await connection.OpenAsync(CancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = Query1K;
-        await using var reader = await command.ExecuteReaderAsync(FastBehavior).ConfigureAwait(false);
-        return await ValueSqlBulkReader.ReadAllBufferedAsync<Product, ProductMapper>(reader, default, 1000).ConfigureAwait(false);
+        await using var reader = await command.ExecuteReaderAsync(FastBehavior, CancellationToken).ConfigureAwait(false);
+        return await ValueSqlBulkReader.ReadAllBufferedAsync<Product, ProductMapper>(reader, default, 1000, CancellationToken).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "ValueSql Dedup Sync - 1K rows")]
@@ -227,15 +231,15 @@ public class QuickBenchmarks
     public async Task<List<Product>> Dapper_1K()
     {
         await using var connection = new SqlConnection(_connectionString);
-        var result = await connection.QueryAsync<Product>(Query1K).ConfigureAwait(false);
-        return result.ToList();
+        var result = await connection.QueryAsync<Product>(new CommandDefinition(Query1K, cancellationToken: CancellationToken)).ConfigureAwait(false);
+        return [.. result];
     }
 
     [Benchmark(Description = "EF Core - 1K rows")]
     public async Task<List<Product>> EfCore_1K()
     {
         await using var context = new ProductDbContext(_dbContextOptions);
-        return await context.Products.AsNoTracking().Take(1000).ToListAsync().ConfigureAwait(false);
+        return await context.Products.AsNoTracking().Take(1000).ToListAsync(CancellationToken).ConfigureAwait(false);
     }
 
     private struct SumPriceVisitor : IValueSqlRowVisitor<ProductStruct>

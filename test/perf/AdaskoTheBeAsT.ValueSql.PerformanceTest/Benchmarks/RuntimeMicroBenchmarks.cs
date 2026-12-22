@@ -32,7 +32,7 @@ public class RuntimeMicroBenchmarks
         var now = DateTime.UtcNow;
         var guid = Guid.NewGuid();
 
-        _productList = new List<Product>(RowCount);
+        _productList = [with(capacity: RowCount)];
         _categoryChars = new char[RowCount][];
 
         for (var i = 0; i < RowCount; i++)
@@ -54,7 +54,7 @@ public class RuntimeMicroBenchmarks
             });
         }
 
-        _productArray = _productList.ToArray();
+        _productArray = [.. _productList];
         _productEnumerable = _productList.Select(static p => p);
         _arrayBuffer = new ArrayBuffer<ProductStruct>(RowCount);
     }

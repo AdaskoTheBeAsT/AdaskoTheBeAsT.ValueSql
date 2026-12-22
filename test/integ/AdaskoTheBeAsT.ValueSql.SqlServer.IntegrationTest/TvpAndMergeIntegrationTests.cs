@@ -8,17 +8,12 @@ using Xunit;
 namespace AdaskoTheBeAsT.ValueSql.SqlServer.IntegrationTest;
 
 [Collection(SqlServerCollection.Name)]
-public sealed class TvpAndMergeIntegrationTests
+public sealed class TvpAndMergeIntegrationTests(SqlServerContainerFixture fixture)
 {
-    private readonly SqlServerContainerFixture _fixture;
-
-    public TvpAndMergeIntegrationTests(SqlServerContainerFixture fixture)
-    {
-        _fixture = fixture;
-    }
+    private readonly SqlServerContainerFixture _fixture = fixture;
 
     [Fact]
-    public async Task TvpValidator_ShouldConfirmTvpExistsAndMatchesSchema()
+    public async Task TvpValidator_ShouldConfirmTvpExistsAndMatchesSchemaAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -34,7 +29,7 @@ public sealed class TvpAndMergeIntegrationTests
     }
 
     [Fact]
-    public async Task MergeWithOutputAsync_ShouldInsertAndUpdateRowsAndMapOutputEntities()
+    public async Task MergeWithOutputAsync_ShouldInsertAndUpdateRowsAndMapOutputEntitiesAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -72,7 +67,7 @@ public sealed class TvpAndMergeIntegrationTests
     }
 
     [Fact]
-    public async Task TvpDataReader_ShouldStreamRowsDirectlyIntoSqlServer()
+    public async Task TvpDataReader_ShouldStreamRowsDirectlyIntoSqlServerAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);

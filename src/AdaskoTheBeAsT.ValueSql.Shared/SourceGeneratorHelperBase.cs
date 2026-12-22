@@ -5,16 +5,11 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace AdaskoTheBeAsT.ValueSql.SourceGenerator;
 
-public abstract class SourceGeneratorHelperBase
+public abstract class SourceGeneratorHelperBase(
+    IMapperClassGenerator mapperClassGenerator)
     : ISourceGeneratorHelper
 {
-    private readonly IMapperClassGenerator _mapperClassGenerator;
-
-    protected SourceGeneratorHelperBase(
-        IMapperClassGenerator mapperClassGenerator)
-    {
-        _mapperClassGenerator = mapperClassGenerator;
-    }
+    private readonly IMapperClassGenerator _mapperClassGenerator = mapperClassGenerator;
 
     public void GenerateMapper(
         SourceProductionContext context,

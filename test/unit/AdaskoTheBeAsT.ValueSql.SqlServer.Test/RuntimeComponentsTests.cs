@@ -49,7 +49,7 @@ public sealed class RuntimeComponentsTests
         var deduped = cache.GetOrAdd(freshCopy);
         ReferenceEquals(firstSpan, deduped).Should().BeTrue();
 
-        ReferenceEquals(string.Empty, cache.GetOrAdd(ReadOnlySpan<char>.Empty)).Should().BeTrue();
+        ReferenceEquals(string.Empty, cache.GetOrAdd([])).Should().BeTrue();
         ReferenceEquals(string.Empty, cache.GetOrAdd(string.Empty)).Should().BeTrue();
 
         var longValue = new string('A', 200);
@@ -95,7 +95,7 @@ public sealed class RuntimeComponentsTests
         buffer.ToList().Should().Equal("alpha", "beta", "gamma", "delta", "epsilon");
 
         var backingArray = buffer.GetArraySegment().Array;
-        Assert.NotNull(backingArray);
+        backingArray.Should().NotBeNull();
         buffer.Reset();
 
         buffer.Count.Should().Be(0);

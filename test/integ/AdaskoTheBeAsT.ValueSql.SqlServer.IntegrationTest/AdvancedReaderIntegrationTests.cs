@@ -11,7 +11,7 @@ using Xunit;
 namespace AdaskoTheBeAsT.ValueSql.SqlServer.IntegrationTest;
 
 [Collection(SqlServerCollection.Name)]
-public sealed class AdvancedReaderIntegrationTests
+public sealed class AdvancedReaderIntegrationTests(SqlServerContainerFixture fixture)
 {
     private const string SelectAllPersons =
         "SELECT Id, Name, Nickname, Grade, Flag, Score, Ratio, Ticks, IsActive, CreatedAt, ExternalId FROM dbo.Person ORDER BY Id";
@@ -30,15 +30,10 @@ public sealed class AdvancedReaderIntegrationTests
 
     private const string FirstPersonName = "Alice";
 
-    private readonly SqlServerContainerFixture _fixture;
-
-    public AdvancedReaderIntegrationTests(SqlServerContainerFixture fixture)
-    {
-        _fixture = fixture;
-    }
+    private readonly SqlServerContainerFixture _fixture = fixture;
 
     [Fact]
-    public async Task GeneratedBatchReadAll_ShouldWorkAsyncAndSync_WithSequentialAccess()
+    public async Task GeneratedBatchReadAll_ShouldWorkAsyncAndSync_WithSequentialAccessAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -88,7 +83,7 @@ public sealed class AdvancedReaderIntegrationTests
     }
 
     [Fact]
-    public async Task ReadAllWithOrdinals_ShouldDetectSequentialAndHandleReorderedColumns()
+    public async Task ReadAllWithOrdinals_ShouldDetectSequentialAndHandleReorderedColumnsAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -120,7 +115,7 @@ public sealed class AdvancedReaderIntegrationTests
     }
 
     [Fact]
-    public async Task ValueSqlReader_QueryAndFirstOrDefault_ShouldWorkForClassesAndStructs()
+    public async Task ValueSqlReader_QueryAndFirstOrDefault_ShouldWorkForClassesAndStructsAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -129,14 +124,14 @@ public sealed class AdvancedReaderIntegrationTests
         var all = await ValueSqlReader.QueryAsync<Person, PersonMapper>(
             connection,
             SelectAllPersons,
-            default(PersonMapper),
+            default,
             cancellationToken: ct);
         all.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
 
         var firstClass = await ValueSqlReader.QueryFirstOrDefaultAsync<Person, PersonMapper>(
             connection,
             SelectAllPersons,
-            default(PersonMapper),
+            default,
             cancellationToken: ct);
         firstClass.Should().NotBeNull();
         firstClass.Id.Should().Be(1);
@@ -144,7 +139,7 @@ public sealed class AdvancedReaderIntegrationTests
         var firstStruct = await ValueSqlReader.QueryFirstOrDefaultStructAsync<PersonStruct, PersonStructMapper>(
             connection,
             SelectPersonStructs,
-            default(PersonStructMapper),
+            default,
             cancellationToken: ct);
         firstStruct.Should().NotBeNull();
         firstStruct.Value.Name.Should().Be(FirstPersonName);
@@ -153,13 +148,13 @@ public sealed class AdvancedReaderIntegrationTests
         var missingStruct = await ValueSqlReader.QueryFirstOrDefaultStructAsync<PersonStruct, PersonStructMapper>(
             connection,
             "SELECT Id, Name, Nickname, IsActive FROM dbo.Person WHERE Id = -999",
-            default(PersonStructMapper),
+            default,
             cancellationToken: ct);
         missingStruct.Should().BeNull();
     }
 
     [Fact]
-    public async Task ValueSqlReader_QueryPagedAsync_ShouldReturnItemsAndTotalCount()
+    public async Task ValueSqlReader_QueryPagedAsync_ShouldReturnItemsAndTotalCountAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -173,7 +168,7 @@ public sealed class AdvancedReaderIntegrationTests
         var page = await ValueSqlReader.QueryPagedAsync<Person, PersonMapper>(
             connection,
             pagedSql,
-            default(PersonMapper),
+            default,
             skip: 1,
             take: 2,
             cancellationToken: ct);
@@ -185,7 +180,7 @@ public sealed class AdvancedReaderIntegrationTests
     }
 
     [Fact]
-    public async Task ZeroGcApis_ReadInto_Buffer_Visitor_Enumerate_ShouldReadAllRows()
+    public async Task ZeroGcApis_ReadInto_Buffer_Visitor_Enumerate_ShouldReadAllRowsAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -265,7 +260,7 @@ public sealed class AdvancedReaderIntegrationTests
     [Theory]
     [InlineData(CommandBehavior.Default)]
     [InlineData(CommandBehavior.SequentialAccess)]
-    public async Task NullableGettersAndBinary_ShouldHandleValuesAndNulls_UnderBothCommandBehaviors(
+    public async Task NullableGettersAndBinary_ShouldHandleValuesAndNulls_UnderBothCommandBehaviorsAsync(
         CommandBehavior behavior)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -287,7 +282,7 @@ public sealed class AdvancedReaderIntegrationTests
     [Theory]
     [InlineData(CommandBehavior.Default)]
     [InlineData(CommandBehavior.SequentialAccess)]
-    public async Task BinaryReaderExtensions_ShouldReadBlobAndHandleNulls(CommandBehavior behavior)
+    public async Task BinaryReaderExtensions_ShouldReadBlobAndHandleNullsAsync(CommandBehavior behavior)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -321,7 +316,7 @@ public sealed class AdvancedReaderIntegrationTests
     }
 
     [Fact]
-    public async Task DeduplicateAttribute_ShouldShareStringInstancesAcrossRows()
+    public async Task DeduplicateAttribute_ShouldShareStringInstancesAcrossRowsAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -356,7 +351,7 @@ public sealed class AdvancedReaderIntegrationTests
         populated.DoubleVal.Should().BeApproximately(3.5d, 0.001d);
         populated.MoneyVal.Should().Be(19.99m);
         populated.DecimalVal.Should().Be(1234.5678m);
-        populated.GuidVal.Should().Be(new Guid("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"));
+        populated.GuidVal.Should().Be(new Guid(0xaaaaaaaa, 0xbbbb, 0xcccc, 0xdd, 0xdd, 0xee, 0xee, 0xee, 0xee, 0xee, 0xee));
         populated.StringVal.Should().Be("Hello");
         populated.CharVal.Should().Be('Z');
         populated.DateTimeVal.Should().Be(new DateTime(2025, 3, 15, 14, 30, 0, DateTimeKind.Unspecified));

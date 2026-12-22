@@ -6,7 +6,7 @@ namespace AdaskoTheBeAsT.ValueSql.SqlServer;
 public sealed class SrcGen
     : IIncrementalGenerator
 {
-    private readonly SqlServerValueSqlSourceGenerator _generator = new SqlServerValueSqlSourceGenerator();
+    private readonly SqlServerValueSqlSourceGenerator _generator = new();
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {

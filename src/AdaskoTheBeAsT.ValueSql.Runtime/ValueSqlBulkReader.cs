@@ -61,7 +61,9 @@ public static class ValueSqlBulkReader
         {
             CollectionsMarshal.SetCount(list, capacity);
             var span = CollectionsMarshal.AsSpan(list);
+#pragma warning disable IDE0007 // `ref var` infers `T?`, which fails with CS8619 when the reference is reassigned below
             ref T dataRef = ref MemoryMarshal.GetReference(span);
+#pragma warning restore IDE0007
 
             while (reader.Read())
             {

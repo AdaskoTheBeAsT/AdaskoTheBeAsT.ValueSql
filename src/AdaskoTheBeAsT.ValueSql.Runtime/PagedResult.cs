@@ -7,26 +7,19 @@ namespace AdaskoTheBeAsT.ValueSql.Runtime;
 /// Used for efficient pagination queries using NextResult pattern.
 /// </summary>
 /// <typeparam name="T">The type of items in the result.</typeparam>
-public sealed class PagedResult<T>
+/// <param name="items">The items for the current page.</param>
+/// <param name="totalCount">The total count of all items (before pagination).</param>
+public sealed class PagedResult<T>(List<T> items, int totalCount)
 {
-    /// <summary>
-    /// Creates a new paged result.
-    /// </summary>
-    public PagedResult(List<T> items, int totalCount)
-    {
-        Items = items;
-        TotalCount = totalCount;
-    }
-
     /// <summary>
     /// The items for the current page.
     /// </summary>
-    public List<T> Items { get; }
+    public List<T> Items { get; } = items;
 
     /// <summary>
     /// The total count of all items (before pagination).
     /// </summary>
-    public int TotalCount { get; }
+    public int TotalCount { get; } = totalCount;
 
     /// <summary>
     /// The number of items in the current page.

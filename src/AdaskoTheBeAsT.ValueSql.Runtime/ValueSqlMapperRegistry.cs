@@ -9,13 +9,13 @@ namespace AdaskoTheBeAsT.ValueSql.Runtime;
 /// by source-generated mappers. Provides O(1), reflection-free mapper lookup by entity type.
 /// </summary>
 /// <typeparam name="T">The mapped entity type.</typeparam>
-#pragma warning disable CA1000 // Do not declare static members on generic types - intentional static-generic registry for AOT O(1) lookup
+#pragma warning disable CA1000, MA0018 // Do not declare static members on generic types - intentional static-generic registry for AOT O(1) lookup
 public static class ValueSqlMapperRegistry<T>
 {
     private static IValueSqlMapperFast<T>? _fastMapper;
 
     /// <summary>
-    /// Gets the registered fast mapper for <typeparamref name="T"/>, or <c>null</c> if none is registered.
+    /// Gets the registered fast mapper for <typeparamref name="T"/>, or <see langword="null"/> if none is registered.
     /// </summary>
     public static IValueSqlMapperFast<T>? FastMapper
     {
@@ -58,4 +58,4 @@ public static class ValueSqlMapperRegistry<T>
         return mapper;
     }
 }
-#pragma warning restore CA1000
+#pragma warning restore CA1000, MA0018

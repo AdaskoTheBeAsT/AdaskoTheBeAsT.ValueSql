@@ -3,13 +3,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AdaskoTheBeAsT.ValueSql.PerformanceTest.Infrastructure;
 
-public sealed class ProductDbContext : DbContext
+public sealed class ProductDbContext(DbContextOptions<ProductDbContext> options)
+    : DbContext(options)
 {
-    public ProductDbContext(DbContextOptions<ProductDbContext> options)
-        : base(options)
-    {
-    }
-
     public DbSet<Product> Products => Set<Product>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

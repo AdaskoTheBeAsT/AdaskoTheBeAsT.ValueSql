@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using AdaskoTheBeAsT.ValueSql.PerformanceTest.Entities;
 using AdaskoTheBeAsT.ValueSql.PerformanceTest.Infrastructure;
@@ -23,7 +24,10 @@ public class LargeDatasetBenchmarks
 
     private DatabaseSetup? _setup;
     private string _connectionString = string.Empty;
-    private DbContextOptions<ProductDbContext> _dbContextOptions = new DbContextOptions<ProductDbContext>();
+    private DbContextOptions<ProductDbContext> _dbContextOptions = new();
+
+    [BenchmarkCancellation]
+    public CancellationToken CancellationToken { get; set; }
 
     [GlobalSetup]
     public async Task SetupAsync()
@@ -62,12 +66,12 @@ public class LargeDatasetBenchmarks
     public async ValueTask<List<Product>> ValueSql_Select10KAsync()
     {
         await using var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
+        await connection.OpenAsync(CancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = Query10K;
-        await using var reader = await command.ExecuteReaderAsync(FastBehavior).ConfigureAwait(false);
+        await using var reader = await command.ExecuteReaderAsync(FastBehavior, CancellationToken).ConfigureAwait(false);
         var mapper = default(ProductMapper);
-        return await mapper.ReadAllAsync(reader, 10000).ConfigureAwait(false);
+        return await mapper.ReadAllAsync(reader, 10000, CancellationToken).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "ValueSql Struct Sync - 10K rows")]
@@ -86,15 +90,15 @@ public class LargeDatasetBenchmarks
     public async Task<List<Product>> Dapper_Select10KAsync()
     {
         await using var connection = new SqlConnection(_connectionString);
-        var result = await connection.QueryAsync<Product>(Query10K).ConfigureAwait(false);
-        return result.ToList();
+        var result = await connection.QueryAsync<Product>(new CommandDefinition(Query10K, cancellationToken: CancellationToken)).ConfigureAwait(false);
+        return [.. result];
     }
 
     [Benchmark(Description = "EF Core - 10K rows")]
     public async Task<List<Product>> EfCore_Select10KAsync()
     {
         await using var context = new ProductDbContext(_dbContextOptions);
-        return await context.Products.AsNoTracking().Take(10000).ToListAsync().ConfigureAwait(false);
+        return await context.Products.AsNoTracking().Take(10000).ToListAsync(CancellationToken).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "ValueSql ReadAllSync - 100K rows")]
@@ -113,12 +117,12 @@ public class LargeDatasetBenchmarks
     public async ValueTask<List<Product>> ValueSql_SelectAllAsync()
     {
         await using var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
+        await connection.OpenAsync(CancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = Query100K;
-        await using var reader = await command.ExecuteReaderAsync(FastBehavior).ConfigureAwait(false);
+        await using var reader = await command.ExecuteReaderAsync(FastBehavior, CancellationToken).ConfigureAwait(false);
         var mapper = default(ProductMapper);
-        return await mapper.ReadAllAsync(reader, 100000).ConfigureAwait(false);
+        return await mapper.ReadAllAsync(reader, 100000, CancellationToken).ConfigureAwait(false);
     }
 
     [Benchmark(Description = "ValueSql Struct Sync - 100K rows")]
@@ -137,14 +141,14 @@ public class LargeDatasetBenchmarks
     public async Task<List<Product>> Dapper_SelectAllAsync()
     {
         await using var connection = new SqlConnection(_connectionString);
-        var result = await connection.QueryAsync<Product>(Query100K).ConfigureAwait(false);
-        return result.ToList();
+        var result = await connection.QueryAsync<Product>(new CommandDefinition(Query100K, cancellationToken: CancellationToken)).ConfigureAwait(false);
+        return [.. result];
     }
 
     [Benchmark(Description = "EF Core - 100K rows")]
     public async Task<List<Product>> EfCore_SelectAllAsync()
     {
         await using var context = new ProductDbContext(_dbContextOptions);
-        return await context.Products.AsNoTracking().ToListAsync().ConfigureAwait(false);
+        return await context.Products.AsNoTracking().ToListAsync(CancellationToken).ConfigureAwait(false);
     }
 }

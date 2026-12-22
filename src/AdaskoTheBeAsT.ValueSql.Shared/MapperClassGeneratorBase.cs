@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using AdaskoTheBeAsT.ValueSql.SourceGenerator.Abstractions;
+using AdaskoTheBeAsT.ValueSql.SourceGenerator.Builders;
 
 namespace AdaskoTheBeAsT.ValueSql.SourceGenerator;
 
@@ -28,7 +28,7 @@ public abstract class MapperClassGeneratorBase
         string className,
         IReadOnlyList<PropertyColumnInfo> properties)
     {
-        var array = properties as PropertyColumnInfo[] ?? properties.ToArray();
+        var array = properties as PropertyColumnInfo[] ?? [.. properties];
         return Generate(new MapperTypeInfo(namespaceName, className, new EquatableArray<PropertyColumnInfo>(array)));
     }
 
@@ -55,14 +55,14 @@ public abstract class MapperClassGeneratorBase
             return;
         }
 
-        sb.AppendLine($"namespace {namespaceName};");
+        sb.AppendInterpolatedLine($"namespace {namespaceName};");
         sb.AppendLine();
     }
 
     protected virtual void GenerateClassStart(StringBuilder sb, MapperTypeInfo mapperType)
     {
         var accessibility = mapperType.IsPublic ? "public" : "internal";
-        sb.AppendLine($"{accessibility} sealed class {mapperType.MapperName} : IValueSqlMapper<{mapperType.TypeReference}>");
+        sb.AppendInterpolatedLine($"{accessibility} sealed class {mapperType.MapperName} : IValueSqlMapper<{mapperType.TypeReference}>");
         sb.AppendLine("{");
     }
 

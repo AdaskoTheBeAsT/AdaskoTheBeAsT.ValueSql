@@ -4,7 +4,7 @@ namespace AdaskoTheBeAsT.ValueSql.SourceGenerator.Builders;
 
 public sealed class AdvancedSqlBuilder
 {
-    private readonly StringBuilder _sb = new StringBuilder();
+    private readonly StringBuilder _sb = new();
     private string? _insertClause;
     private string? _valuesClause;
     private string? _selectClause;

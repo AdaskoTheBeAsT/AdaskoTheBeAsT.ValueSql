@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using AdaskoTheBeAsT.ValueSql.SourceGenerator;
+using AdaskoTheBeAsT.ValueSql.SourceGenerator.Builders;
 
 namespace AdaskoTheBeAsT.ValueSql.SqlServer;
 
@@ -56,7 +58,7 @@ public static class SqlServerTvpScriptGenerator
         var schemaName = string.IsNullOrEmpty(schema) ? "dbo" : schema;
 
         return $"""
-            SELECT 
+            SELECT
                 c.name AS ColumnName,
                 t.name AS DataType,
                 c.max_length AS MaxLength,
@@ -104,14 +106,14 @@ public static class SqlServerTvpScriptGenerator
         sb.AppendLine();
         if (!string.IsNullOrEmpty(namespaceName))
         {
-            sb.AppendLine($"namespace {namespaceName};");
+            sb.AppendInterpolatedLine($"namespace {namespaceName};");
             sb.AppendLine();
         }
 
         sb.AppendLine("/// <summary>");
-        sb.AppendLine($"/// Validation utilities for {className} TVP.");
+        sb.AppendInterpolatedLine($"/// Validation utilities for {className} TVP.");
         sb.AppendLine("/// </summary>");
-        sb.AppendLine($"public static class {className}TvpValidator");
+        sb.AppendInterpolatedLine($"public static class {className}TvpValidator");
         sb.AppendLine("{");
 
         GenerateExpectedColumnsArray(sb, columns);
@@ -128,8 +130,8 @@ public static class SqlServerTvpScriptGenerator
     private static void GenerateHeader(StringBuilder sb, string fullTypeName)
     {
         sb.AppendLine("/*");
-        sb.AppendLine($"  TVP Migration Script: {fullTypeName}");
-        sb.AppendLine($"  Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
+        sb.AppendInterpolatedLine($"  TVP Migration Script: {fullTypeName}");
+        sb.AppendInterpolatedLine($"  Generated: {DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC");
         sb.AppendLine("  ");
         sb.AppendLine("  This script:");
         sb.AppendLine("  1. Checks if the TVP type exists");
@@ -165,14 +167,14 @@ public static class SqlServerTvpScriptGenerator
     {
         sb.AppendLine("DECLARE @TypeExists BIT = 0;");
         sb.AppendLine("DECLARE @CurrentHash NVARCHAR(64) = NULL;");
-        sb.AppendLine($"DECLARE @ExpectedHash NVARCHAR(64) = '{expectedHash}';");
+        sb.AppendInterpolatedLine($"DECLARE @ExpectedHash NVARCHAR(64) = '{expectedHash}';");
         sb.AppendLine();
     }
 
     private static void GenerateHashComputation(StringBuilder sb, string schemaName, string typeName)
     {
         sb.AppendLine("-- Check if type exists and get current definition hash");
-        sb.AppendLine($"IF TYPE_ID('[{schemaName}].[{typeName}]') IS NOT NULL");
+        sb.AppendInterpolatedLine($"IF TYPE_ID('[{schemaName}].[{typeName}]') IS NOT NULL");
         sb.AppendLine(SqlBegin);
         sb.AppendLine("    SET @TypeExists = 1;");
         sb.AppendLine("    ");
@@ -190,7 +192,7 @@ public static class SqlServerTvpScriptGenerator
         sb.AppendLine("        INNER JOIN sys.schemas s ON tt.schema_id = s.schema_id");
         sb.AppendLine("        INNER JOIN sys.columns c ON c.object_id = tt.type_table_object_id");
         sb.AppendLine("        INNER JOIN sys.types t ON c.user_type_id = t.user_type_id");
-        sb.AppendLine($"        WHERE s.name = '{schemaName}' AND tt.name = '{typeName}'");
+        sb.AppendInterpolatedLine($"        WHERE s.name = '{schemaName}' AND tt.name = '{typeName}'");
         sb.AppendLine("    )), 2);");
         sb.AppendLine("END");
         sb.AppendLine();
@@ -201,21 +203,21 @@ public static class SqlServerTvpScriptGenerator
         sb.AppendLine("-- Drop type if hash is different (schema changed)");
         sb.AppendLine("IF @TypeExists = 1 AND @CurrentHash <> @ExpectedHash");
         sb.AppendLine(SqlBegin);
-        sb.AppendLine($"    PRINT 'TVP [{schemaName}].[{typeName}] schema changed. Dropping...';");
+        sb.AppendInterpolatedLine($"    PRINT 'TVP [{schemaName}].[{typeName}] schema changed. Dropping...';");
         sb.AppendLine("    ");
         sb.AppendLine("    -- Check if type is in use");
         sb.AppendLine("    IF EXISTS (");
         sb.AppendLine("        SELECT 1 FROM sys.parameters p");
         sb.AppendLine("        INNER JOIN sys.table_types tt ON p.user_type_id = tt.user_type_id");
         sb.AppendLine("        INNER JOIN sys.schemas s ON tt.schema_id = s.schema_id");
-        sb.AppendLine($"        WHERE s.name = '{schemaName}' AND tt.name = '{typeName}'");
+        sb.AppendInterpolatedLine($"        WHERE s.name = '{schemaName}' AND tt.name = '{typeName}'");
         sb.AppendLine("    )");
         sb.AppendLine("    BEGIN");
-        sb.AppendLine($"        RAISERROR('Cannot drop TVP [{schemaName}].[{typeName}] - it is referenced by stored procedures. Drop them first.', 16, 1);");
+        sb.AppendInterpolatedLine($"        RAISERROR('Cannot drop TVP [{schemaName}].[{typeName}] - it is referenced by stored procedures. Drop them first.', 16, 1);");
         sb.AppendLine("        RETURN;");
         sb.AppendLine("    END");
         sb.AppendLine("    ");
-        sb.AppendLine($"    DROP TYPE [{schemaName}].[{typeName}];");
+        sb.AppendInterpolatedLine($"    DROP TYPE [{schemaName}].[{typeName}];");
         sb.AppendLine("    SET @TypeExists = 0;");
         sb.AppendLine("END");
         sb.AppendLine();
@@ -230,9 +232,9 @@ public static class SqlServerTvpScriptGenerator
         sb.AppendLine("-- Create type if it doesn't exist");
         sb.AppendLine("IF @TypeExists = 0");
         sb.AppendLine(SqlBegin);
-        sb.AppendLine($"    PRINT 'Creating TVP [{schemaName}].[{typeName}]...';");
+        sb.AppendInterpolatedLine($"    PRINT 'Creating TVP [{schemaName}].[{typeName}]...';");
         sb.AppendLine("    ");
-        sb.AppendLine($"    CREATE TYPE [{schemaName}].[{typeName}] AS TABLE");
+        sb.AppendInterpolatedLine($"    CREATE TYPE [{schemaName}].[{typeName}] AS TABLE");
         sb.AppendLine("    (");
 
         for (var i = 0; i < columns.Count; i++)
@@ -243,16 +245,16 @@ public static class SqlServerTvpScriptGenerator
             var comma = i < columns.Count - 1 ? "," : string.Empty;
             var columnName = col.ColumnName ?? col.PropertyName;
 
-            sb.AppendLine($"        [{columnName}] {sqlType} {nullable}{comma}");
+            sb.AppendInterpolatedLine($"        [{columnName}] {sqlType} {nullable}{comma}");
         }
 
         sb.AppendLine("    );");
         sb.AppendLine("    ");
-        sb.AppendLine($"    PRINT 'TVP [{schemaName}].[{typeName}] created successfully.';");
+        sb.AppendInterpolatedLine($"    PRINT 'TVP [{schemaName}].[{typeName}] created successfully.';");
         sb.AppendLine("END");
         sb.AppendLine("ELSE IF @CurrentHash = @ExpectedHash");
         sb.AppendLine(SqlBegin);
-        sb.AppendLine($"    PRINT 'TVP [{schemaName}].[{typeName}] already exists and is up to date.';");
+        sb.AppendInterpolatedLine($"    PRINT 'TVP [{schemaName}].[{typeName}] already exists and is up to date.';");
         sb.AppendLine("END");
     }
 
@@ -278,7 +280,7 @@ public static class SqlServerTvpScriptGenerator
             var nullable = col.IsNullable ? "true" : "false";
             var comma = i < columns.Count - 1 ? "," : string.Empty;
 
-            sb.AppendLine($"        (\"{columnName}\", \"{sqlType}\", {nullable}){comma}");
+            sb.AppendInterpolatedLine($"        (\"{columnName}\", \"{sqlType}\", {nullable}){comma}");
         }
 
         sb.AppendLine("    ];");
@@ -293,7 +295,7 @@ public static class SqlServerTvpScriptGenerator
         sb.AppendLine("    public static async Task<bool> ExistsAsync(SqlConnection connection, CancellationToken ct = default)");
         sb.AppendLine("    {");
         sb.AppendLine("        await using var cmd = connection.CreateCommand();");
-        sb.AppendLine($"        cmd.CommandText = \"SELECT CASE WHEN TYPE_ID('[{schemaName}].[{typeName}]') IS NOT NULL THEN 1 ELSE 0 END\";");
+        sb.AppendInterpolatedLine($"        cmd.CommandText = \"SELECT CASE WHEN TYPE_ID('[{schemaName}].[{typeName}]') IS NOT NULL THEN 1 ELSE 0 END\";");
         sb.AppendLine("        var result = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);");
         sb.AppendLine("        return Convert.ToInt32(result) == 1;");
         sb.AppendLine("    }");
@@ -330,7 +332,7 @@ public static class SqlServerTvpScriptGenerator
         sb.AppendLine("        var exists = await ExistsAsync(connection, ct).ConfigureAwait(false);");
         sb.AppendLine("        if (!exists)");
         sb.AppendLine(BlockOpenBrace);
-        sb.AppendLine($"            return (false, false, \"TVP type '[{schemaName}].[{typeName}]' does not exist.\");");
+        sb.AppendInterpolatedLine($"            return (false, false, \"TVP type '[{schemaName}].[{typeName}]' does not exist.\");");
         sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
     }
@@ -344,7 +346,7 @@ public static class SqlServerTvpScriptGenerator
         sb.AppendLine("            INNER JOIN sys.schemas s ON tt.schema_id = s.schema_id");
         sb.AppendLine("            INNER JOIN sys.columns c ON c.object_id = tt.type_table_object_id");
         sb.AppendLine("            INNER JOIN sys.types t ON c.user_type_id = t.user_type_id");
-        sb.AppendLine($"            WHERE s.name = '{schemaName}' AND tt.name = '{typeName}'");
+        sb.AppendInterpolatedLine($"            WHERE s.name = '{schemaName}' AND tt.name = '{typeName}'");
         sb.AppendLine("            ORDER BY c.column_id");
         sb.AppendLine("            \"\"\";");
         sb.AppendLine();
@@ -387,11 +389,11 @@ public static class SqlServerTvpScriptGenerator
         sb.AppendLine("    public static (bool Exists, bool IsValid, string? Error) Validate(SqlConnection connection)");
         sb.AppendLine("    {");
         sb.AppendLine("        using var cmd = connection.CreateCommand();");
-        sb.AppendLine($"        cmd.CommandText = \"SELECT CASE WHEN TYPE_ID('[{schemaName}].[{typeName}]') IS NOT NULL THEN 1 ELSE 0 END\";");
+        sb.AppendInterpolatedLine($"        cmd.CommandText = \"SELECT CASE WHEN TYPE_ID('[{schemaName}].[{typeName}]') IS NOT NULL THEN 1 ELSE 0 END\";");
         sb.AppendLine("        var exists = Convert.ToInt32(cmd.ExecuteScalar()) == 1;");
         sb.AppendLine("        if (!exists)");
         sb.AppendLine(BlockOpenBrace);
-        sb.AppendLine($"            return (false, false, \"TVP type '[{schemaName}].[{typeName}]' does not exist.\");");
+        sb.AppendInterpolatedLine($"            return (false, false, \"TVP type '[{schemaName}].[{typeName}]' does not exist.\");");
         sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
         sb.AppendLine("        return (true, true, null); // Simplified sync validation");
@@ -406,7 +408,7 @@ public static class SqlServerTvpScriptGenerator
         sb.AppendLine(XmlSummaryStart);
         sb.AppendLine("    /// Gets the expected schema hash for this TVP definition.");
         sb.AppendLine(XmlSummaryEnd);
-        sb.AppendLine($"    public static string ExpectedHash => \"{hash}\";");
+        sb.AppendInterpolatedLine($"    public static string ExpectedHash => \"{hash}\";");
     }
 
     private static string ComputeDefinitionHash(IList<PropertyColumnInfo> columns)
@@ -547,7 +549,7 @@ public static class SqlServerTvpScriptGenerator
     private static string GetStringType(PropertyColumnInfo col)
     {
         var length = col.Length == -2 ? 4000 : col.Length;
-        return length == -1 ? "NVARCHAR(MAX)" : $"NVARCHAR({length})";
+        return length == -1 ? "NVARCHAR(MAX)" : $"NVARCHAR({length.ToString(CultureInfo.InvariantCulture)})";
     }
 
     private static string GetDateTimeType(PropertyColumnInfo col)
@@ -569,6 +571,6 @@ public static class SqlServerTvpScriptGenerator
     private static string GetBinaryType(PropertyColumnInfo col)
     {
         var length = col.Length == -2 ? -1 : col.Length;
-        return length == -1 ? "VARBINARY(MAX)" : $"VARBINARY({length})";
+        return length == -1 ? "VARBINARY(MAX)" : $"VARBINARY({length.ToString(CultureInfo.InvariantCulture)})";
     }
 }

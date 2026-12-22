@@ -193,24 +193,14 @@ public sealed class SqlServerValueSqlSourceGenerator
         MergeSettings settings)
     {
         var allColumnNames = properties.Select(static p => p.ColumnName ?? p.PropertyName).ToArray();
-        string[] matchColumns;
-        if (settings.MatchColumns.Length > 0)
-        {
-            matchColumns = settings.MatchColumns;
-        }
-        else if (allColumnNames.Length > 0)
-        {
-            matchColumns = [allColumnNames[0]];
-        }
-        else
-        {
-            matchColumns = [];
-        }
+        var matchColumns = settings.MatchColumns.Length > 0
+            ? settings.MatchColumns
+            : [.. allColumnNames.Take(1)];
 
         var matchSet = new HashSet<string>(matchColumns, StringComparer.OrdinalIgnoreCase);
         var updateColumns = settings.UpdateColumns.Length > 0
             ? settings.UpdateColumns
-            : allColumnNames.Where(c => !matchSet.Contains(c)).ToArray();
+            : [.. allColumnNames.Where(c => !matchSet.Contains(c))];
 
         var insertColumns = settings.InsertColumns.Length > 0
             ? settings.InsertColumns
@@ -316,7 +306,7 @@ public sealed class SqlServerValueSqlSourceGenerator
             }
         }
 
-        return values.ToArray();
+        return [.. values];
     }
 
     private struct MergeSettings

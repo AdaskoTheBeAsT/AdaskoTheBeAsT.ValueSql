@@ -1,4 +1,3 @@
-using System.Linq;
 using System.Text;
 using AdaskoTheBeAsT.ValueSql.SourceGenerator;
 using Microsoft.CodeAnalysis;
@@ -32,7 +31,7 @@ public sealed class SqlServerSourceGenerationHelper
                 tvpType.PrefixName,
                 tvpType.Schema ?? "dbo",
                 tvpType.SqlTypeName,
-                tvpType.Properties.ToList());
+                [.. tvpType.Properties]);
 
             var validatorHintName = tvpType.NamespaceName.Length == 0
                 ? $"{tvpType.ValidatorName}.g.cs"

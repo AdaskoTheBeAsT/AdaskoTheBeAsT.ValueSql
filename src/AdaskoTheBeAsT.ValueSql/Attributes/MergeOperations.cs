@@ -24,14 +24,14 @@ public enum MergeOperations
     Update = 2,
 
     /// <summary>
-    /// Include WHEN NOT MATCHED BY SOURCE THEN DELETE clause.
-    /// </summary>
-    Delete = 4,
-
-    /// <summary>
     /// Upsert: Insert new rows, update existing (Insert + Update).
     /// </summary>
     Upsert = Insert | Update,
+
+    /// <summary>
+    /// Include WHEN NOT MATCHED BY SOURCE THEN DELETE clause.
+    /// </summary>
+    Delete = 4,
 
     /// <summary>
     /// Full sync: Insert, update, and delete to match source (Insert + Update + Delete).

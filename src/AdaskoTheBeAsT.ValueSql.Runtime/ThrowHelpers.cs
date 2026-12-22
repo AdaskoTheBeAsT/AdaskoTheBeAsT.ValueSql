@@ -1,6 +1,7 @@
 using System;
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 
 namespace AdaskoTheBeAsT.ValueSql.Runtime;
@@ -60,7 +61,7 @@ public static class ThrowHelpers
         throw new ArgumentOutOfRangeException(
             nameof(ordinal),
             ordinal,
-            $"Ordinal {ordinal} is out of range. Column count: {columnCount}");
+            string.Create(CultureInfo.InvariantCulture, $"Ordinal {ordinal} is out of range. Column count: {columnCount}"));
     }
 
     [DoesNotReturn]
@@ -82,7 +83,9 @@ public static class ThrowHelpers
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowBufferTooSmall(int required, int actual)
     {
-        throw new ArgumentException($"Buffer too small. Required: {required}, Actual: {actual}", nameof(actual));
+        throw new ArgumentException(
+            string.Create(CultureInfo.InvariantCulture, $"Buffer too small. Required: {required}, Actual: {actual}"),
+            nameof(actual));
     }
 
     [DoesNotReturn]

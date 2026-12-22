@@ -9,12 +9,10 @@ namespace AdaskoTheBeAsT.ValueSql.Runtime.Buffering;
 /// </summary>
 public static class BinaryBufferPool
 {
-    private static readonly RecyclableMemoryStreamManager Manager = CreateManager();
-
     /// <summary>
     /// Gets the shared RecyclableMemoryStreamManager instance.
     /// </summary>
-    public static RecyclableMemoryStreamManager SharedManager => Manager;
+    public static RecyclableMemoryStreamManager SharedManager { get; } = CreateManager();
 
     /// <summary>
     /// Gets a recyclable memory stream for binary data.
@@ -22,7 +20,7 @@ public static class BinaryBufferPool
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static RecyclableMemoryStream GetStream()
     {
-        return Manager.GetStream();
+        return SharedManager.GetStream();
     }
 
     /// <summary>
@@ -31,7 +29,7 @@ public static class BinaryBufferPool
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static RecyclableMemoryStream GetStream(int capacity)
     {
-        return Manager.GetStream(null, capacity);
+        return SharedManager.GetStream(tag: null, capacity);
     }
 
     /// <summary>
@@ -40,7 +38,7 @@ public static class BinaryBufferPool
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static RecyclableMemoryStream GetStream(System.ReadOnlySpan<byte> data)
     {
-        var stream = Manager.GetStream();
+        var stream = SharedManager.GetStream();
         stream.Write(data);
         stream.Position = 0;
         return stream;
@@ -52,7 +50,7 @@ public static class BinaryBufferPool
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static RecyclableMemoryStream GetStream(byte[] buffer, int offset, int count)
     {
-        var stream = Manager.GetStream();
+        var stream = SharedManager.GetStream();
         stream.Write(buffer, offset, count);
         stream.Position = 0;
         return stream;

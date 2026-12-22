@@ -15,8 +15,8 @@ public sealed class ModernDtoMapperTests
     [Fact]
     public void PositionalRecordMapper_ShouldMapConstructorParamsAndInitProperties_AndIgnoreAttributedProps()
     {
-        var reader = new Mock<IDataReader>(MockBehavior.Loose);
-        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(false);
+        var reader = new Mock<IDataReader>(MockBehavior.Strict);
+        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(value: false);
         reader.Setup(r => r.GetInt32(0)).Returns(7);
         reader.Setup(r => r.GetString(1)).Returns("Widget");
         reader.Setup(r => r.GetString(2)).Returns("Hardware");
@@ -46,9 +46,9 @@ public sealed class ModernDtoMapperTests
     [Fact]
     public void ReadOnlyStructMapper_ShouldMapValueTypeDto()
     {
-        var reader = new Mock<IDataReader>(MockBehavior.Loose);
-        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(false);
-        reader.Setup(r => r.IsDBNull(3)).Returns(true);
+        var reader = new Mock<IDataReader>(MockBehavior.Strict);
+        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(value: false);
+        reader.Setup(r => r.IsDBNull(3)).Returns(value: true);
         reader.Setup(r => r.GetInt32(0)).Returns(101);
         reader.Setup(r => r.GetInt64(1)).Returns(123456789L);
         reader.Setup(r => r.GetDouble(2)).Returns(42.5d);
@@ -67,12 +67,12 @@ public sealed class ModernDtoMapperTests
     public void InheritedDerivedMapper_ShouldMapBasePropertiesBeforeDerivedProperties()
     {
         var createdAt = new DateTime(2025, 6, 1, 12, 0, 0, DateTimeKind.Utc);
-        var reader = new Mock<IDataReader>(MockBehavior.Loose);
-        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(false);
+        var reader = new Mock<IDataReader>(MockBehavior.Strict);
+        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(value: false);
         reader.Setup(r => r.GetInt32(0)).Returns(55);
         reader.Setup(r => r.GetDateTime(1)).Returns(createdAt);
         reader.Setup(r => r.GetString(2)).Returns("Derived");
-        reader.Setup(r => r.GetBoolean(3)).Returns(true);
+        reader.Setup(r => r.GetBoolean(3)).Returns(value: true);
 
         var mapper = default(InheritedDerivedDtoMapper);
 
@@ -87,8 +87,8 @@ public sealed class ModernDtoMapperTests
     [Fact]
     public void NestedTypeMapper_ShouldGenerateNestedSafeMapperName()
     {
-        var reader = new Mock<IDataReader>(MockBehavior.Loose);
-        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(false);
+        var reader = new Mock<IDataReader>(MockBehavior.Strict);
+        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(value: false);
         reader.Setup(r => r.GetInt32(0)).Returns(9);
         reader.Setup(r => r.GetString(1)).Returns("ABC");
 

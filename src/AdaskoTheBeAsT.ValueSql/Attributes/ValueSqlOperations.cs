@@ -34,6 +34,11 @@ public enum ValueSqlOperations
     Delete = 8,
 
     /// <summary>
+    /// Standard CRUD operations (Get + Insert + Update + Delete).
+    /// </summary>
+    Crud = Get | Insert | Update | Delete,
+
+    /// <summary>
     /// Generate bulk Insert using TVP.
     /// </summary>
     BulkInsert = 16,
@@ -59,6 +64,11 @@ public enum ValueSqlOperations
     BulkMerge = 256,
 
     /// <summary>
+    /// All bulk operations.
+    /// </summary>
+    Bulk = BulkInsert | BulkUpdate | BulkDelete | BulkMerge,
+
+    /// <summary>
     /// Generate custom query methods.
     /// </summary>
     Query = 512,
@@ -67,16 +77,6 @@ public enum ValueSqlOperations
     /// Read-only operations (Get + Query).
     /// </summary>
     ReadOnly = Get | Query,
-
-    /// <summary>
-    /// Standard CRUD operations (Get + Insert + Update + Delete).
-    /// </summary>
-    Crud = Get | Insert | Update | Delete,
-
-    /// <summary>
-    /// All bulk operations.
-    /// </summary>
-    Bulk = BulkInsert | BulkUpdate | BulkDelete | BulkMerge,
 
     /// <summary>
     /// All operations.

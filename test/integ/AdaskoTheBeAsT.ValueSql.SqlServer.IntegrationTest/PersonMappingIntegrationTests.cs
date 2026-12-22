@@ -9,7 +9,7 @@ using Xunit;
 namespace AdaskoTheBeAsT.ValueSql.SqlServer.IntegrationTest;
 
 [Collection(SqlServerCollection.Name)]
-public sealed class PersonMappingIntegrationTests
+public sealed class PersonMappingIntegrationTests(SqlServerContainerFixture fixture)
 {
     private const string SelectAllInOrder =
         "SELECT Id, Name, Nickname, Grade, Flag, Score, Ratio, Ticks, IsActive, CreatedAt, ExternalId FROM dbo.Person ORDER BY Id";
@@ -23,18 +23,13 @@ public sealed class PersonMappingIntegrationTests
     private const string SelectAllReversed =
         "SELECT ExternalId, CreatedAt, IsActive, Ticks, Ratio, Score, Flag, Grade, Nickname, Name, Id FROM dbo.Person ORDER BY Id";
 
-    private static readonly Guid AliceExternalId = new("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid AliceExternalId = new(0x11111111, 0x1111, 0x1111, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11);
     private static readonly DateTime AliceCreatedAt = new(2024, 1, 1, 8, 30, 0, DateTimeKind.Unspecified);
 
-    private readonly SqlServerContainerFixture _fixture;
-
-    public PersonMappingIntegrationTests(SqlServerContainerFixture fixture)
-    {
-        _fixture = fixture;
-    }
+    private readonly SqlServerContainerFixture _fixture = fixture;
 
     [Fact]
-    public async Task MapFast_ShouldMapAllColumns_WhenSelectMatchesDeclarationOrder()
+    public async Task MapFast_ShouldMapAllColumns_WhenSelectMatchesDeclarationOrderAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -52,7 +47,7 @@ public sealed class PersonMappingIntegrationTests
     }
 
     [Fact]
-    public async Task MapWithOrdinals_ShouldMapCorrectly_WhenSelectColumnsAreReordered()
+    public async Task MapWithOrdinals_ShouldMapCorrectly_WhenSelectColumnsAreReorderedAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -74,7 +69,7 @@ public sealed class PersonMappingIntegrationTests
     }
 
     [Fact]
-    public async Task ReadAllBufferedAsync_ShouldReturnEverySeededRow()
+    public async Task ReadAllBufferedAsync_ShouldReturnEverySeededRowAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -85,7 +80,7 @@ public sealed class PersonMappingIntegrationTests
 
         var people = await ValueSqlBulkReader.ReadAllBufferedAsync<Person, PersonMapper>(
             reader,
-            default(PersonMapper),
+            default,
             cancellationToken: ct);
 
         people.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
@@ -93,7 +88,7 @@ public sealed class PersonMappingIntegrationTests
     }
 
     [Fact]
-    public async Task ReadAllWithKnownCountSync_ShouldAppendRemainder_WhenMoreRowsThanExpected()
+    public async Task ReadAllWithKnownCountSync_ShouldAppendRemainder_WhenMoreRowsThanExpectedAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -102,13 +97,13 @@ public sealed class PersonMappingIntegrationTests
         command.CommandText = SelectAllInOrder;
         await using var reader = await command.ExecuteReaderAsync(ct);
 
-        var people = ValueSqlBulkReader.ReadAllWithKnownCountSync<Person, PersonMapper>(reader, default(PersonMapper), expectedCount: 2);
+        var people = ValueSqlBulkReader.ReadAllWithKnownCountSync<Person, PersonMapper>(reader, default, expectedCount: 2);
 
         people.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
     }
 
     [Fact]
-    public async Task ReadAllWithKnownCountSync_ShouldTrimToActual_WhenFewerRowsThanExpected()
+    public async Task ReadAllWithKnownCountSync_ShouldTrimToActual_WhenFewerRowsThanExpectedAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);
@@ -117,13 +112,13 @@ public sealed class PersonMappingIntegrationTests
         command.CommandText = SelectAllInOrder;
         await using var reader = await command.ExecuteReaderAsync(ct);
 
-        var people = ValueSqlBulkReader.ReadAllWithKnownCountSync<Person, PersonMapper>(reader, default(PersonMapper), expectedCount: 50);
+        var people = ValueSqlBulkReader.ReadAllWithKnownCountSync<Person, PersonMapper>(reader, default, expectedCount: 50);
 
         people.Should().HaveCount(SqlServerContainerFixture.SeededRowCount);
     }
 
     [Fact]
-    public async Task MapFast_ShouldReturnNulls_ForNullableColumns()
+    public async Task MapFast_ShouldReturnNulls_ForNullableColumnsAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(_fixture.ConnectionString);

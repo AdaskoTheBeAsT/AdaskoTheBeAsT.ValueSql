@@ -9,23 +9,15 @@ namespace AdaskoTheBeAsT.ValueSql.Runtime;
 /// </summary>
 /// <typeparam name="T">The mapped row type.</typeparam>
 /// <typeparam name="TMapper">The value-type mapper implementation.</typeparam>
-public ref struct ValueSqlRowEnumerator<T, TMapper>
+/// <param name="reader">The open reader to read rows from.</param>
+/// <param name="mapper">The mapper that converts each row.</param>
+[method: MethodImpl(MethodImplOptions.AggressiveInlining)]
+public ref struct ValueSqlRowEnumerator<T, TMapper>(SqlDataReader reader, TMapper mapper)
     where TMapper : struct, IValueSqlMapperFast<T>
 {
-    private readonly SqlDataReader _reader;
-    private readonly TMapper _mapper;
-    private T _current;
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="ValueSqlRowEnumerator{T, TMapper}"/> struct.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ValueSqlRowEnumerator(SqlDataReader reader, TMapper mapper)
-    {
-        _reader = reader;
-        _mapper = mapper;
-        _current = default!;
-    }
+    private readonly SqlDataReader _reader = reader;
+    private readonly TMapper _mapper = mapper;
+    private T _current = default!;
 
     /// <summary>
     /// Gets the current mapped row.
@@ -39,7 +31,7 @@ public ref struct ValueSqlRowEnumerator<T, TMapper>
     /// <summary>
     /// Advances the reader to the next row and maps it into <see cref="Current"/>.
     /// </summary>
-    /// <returns><c>true</c> if another row was read; otherwise, <c>false</c>.</returns>
+    /// <returns><see langword="true"/> if another row was read; otherwise, <see langword="false"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool MoveNext()
     {

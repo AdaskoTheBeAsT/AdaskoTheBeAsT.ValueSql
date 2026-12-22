@@ -74,7 +74,7 @@ public static class ValueSqlReader
     }
 
     /// <summary>
-    /// Executes a query and returns the first row or <c>null</c>.
+    /// Executes a query and returns the first row or <see langword="null"/>.
     /// </summary>
     public static async ValueTask<T?> QueryFirstOrDefaultAsync<T, TMapper>(
         SqlConnection connection,
@@ -105,7 +105,7 @@ public static class ValueSqlReader
     }
 
     /// <summary>
-    /// Synchronous query execution returning the first row or <c>null</c>.
+    /// Synchronous query execution returning the first row or <see langword="null"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SkipLocalsInit]
@@ -245,7 +245,7 @@ public static class ValueSqlReader
     }
 
     /// <summary>
-    /// Executes a query and returns the first row, or <c>null</c>, for value-type (struct/record struct) entities.
+    /// Executes a query and returns the first row, or <see langword="null"/>, for value-type (struct/record struct) entities.
     /// </summary>
     public static async ValueTask<T?> QueryFirstOrDefaultStructAsync<T, TMapper>(
         SqlConnection connection,
@@ -276,7 +276,7 @@ public static class ValueSqlReader
     }
 
     /// <summary>
-    /// Synchronous first-row query, or <c>null</c>, for value-type (struct/record struct) entities.
+    /// Synchronous first-row query, or <see langword="null"/>, for value-type (struct/record struct) entities.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SkipLocalsInit]

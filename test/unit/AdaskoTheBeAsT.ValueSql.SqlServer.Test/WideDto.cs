@@ -18,7 +18,7 @@ public sealed class WideDto
     public WideLevel? Level { get; set; }
 
 #pragma warning disable CA1819 // test DTO intentionally maps a binary column to byte[]
-    public byte[] Payload { get; set; } = Array.Empty<byte>();
+    public byte[] Payload { get; set; } = [];
 
     public byte[]? OptionalPayload { get; set; }
 #pragma warning restore CA1819

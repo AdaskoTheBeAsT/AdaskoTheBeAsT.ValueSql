@@ -119,7 +119,7 @@ public sealed class TvpAndMergeMapperTests
     }
 
     [Fact]
-    public async Task MergeExtensions_ShouldGenerateValidSql_AndShortCircuitAsyncWhenEmpty()
+    public async Task MergeExtensions_ShouldGenerateValidSql_AndShortCircuitAsyncWhenEmptyAsync()
     {
         TvpOrderItemMergeExtensions.MergeSql.Should().Contain("MERGE INTO dbo.Orders AS t");
         TvpOrderItemMergeExtensions.MergeSql.Should().Contain("USING @Items AS s");
@@ -128,7 +128,7 @@ public sealed class TvpAndMergeMapperTests
 
         await using var connection = new SqlConnection();
         var asyncResults = await connection.MergeWithOutputAsync(
-            Array.Empty<TvpOrderItem>(),
+            [],
             ct: TestContext.Current.CancellationToken);
         asyncResults.Should().BeEmpty();
     }
@@ -137,7 +137,7 @@ public sealed class TvpAndMergeMapperTests
     public void MergeExtensions_ShouldShortCircuitSyncWhenEmpty()
     {
         using var connection = new SqlConnection();
-        var syncResults = connection.MergeWithOutput(Array.Empty<TvpOrderItem>());
+        var syncResults = connection.MergeWithOutput([]);
         syncResults.Should().BeEmpty();
     }
 

@@ -12,16 +12,16 @@ public class SampleDtoMapperTests
     public void Map_ShouldMapAllProperties_WhenAllValuesPresent()
     {
         // Arrange
-        var reader = new Mock<IDataReader>(MockBehavior.Loose);
-        var expectedId = 42;
-        var expectedName = "Test Name";
-        var expectedDesc = "Test Description";
-        var expectedPrice = 99.99m;
-        var expectedIsActive = true;
+        var reader = new Mock<IDataReader>(MockBehavior.Strict);
+        const int expectedId = 42;
+        const string expectedName = "Test Name";
+        const string expectedDesc = "Test Description";
+        const decimal expectedPrice = 99.99m;
+        const bool expectedIsActive = true;
         var expectedCreatedAt = new DateTime(2024, 1, 15, 10, 30, 0, DateTimeKind.Utc);
         var expectedExternalId = Guid.NewGuid();
 
-        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(false);
+        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(value: false);
         reader.Setup(r => r.GetInt32(0)).Returns(expectedId);
         reader.Setup(r => r.GetString(1)).Returns(expectedName);
         reader.Setup(r => r.GetString(2)).Returns(expectedDesc);
@@ -49,19 +49,19 @@ public class SampleDtoMapperTests
     public void Map_ShouldHandleNullValues_ForNullableProperties()
     {
         // Arrange
-        var reader = new Mock<IDataReader>(MockBehavior.Loose);
-        reader.Setup(r => r.IsDBNull(0)).Returns(false);
-        reader.Setup(r => r.IsDBNull(1)).Returns(false);
-        reader.Setup(r => r.IsDBNull(2)).Returns(true);
-        reader.Setup(r => r.IsDBNull(3)).Returns(false);
-        reader.Setup(r => r.IsDBNull(4)).Returns(false);
-        reader.Setup(r => r.IsDBNull(5)).Returns(false);
-        reader.Setup(r => r.IsDBNull(6)).Returns(true);
+        var reader = new Mock<IDataReader>(MockBehavior.Strict);
+        reader.Setup(r => r.IsDBNull(0)).Returns(value: false);
+        reader.Setup(r => r.IsDBNull(1)).Returns(value: false);
+        reader.Setup(r => r.IsDBNull(2)).Returns(value: true);
+        reader.Setup(r => r.IsDBNull(3)).Returns(value: false);
+        reader.Setup(r => r.IsDBNull(4)).Returns(value: false);
+        reader.Setup(r => r.IsDBNull(5)).Returns(value: false);
+        reader.Setup(r => r.IsDBNull(6)).Returns(value: true);
 
         reader.Setup(r => r.GetInt32(0)).Returns(1);
         reader.Setup(r => r.GetString(1)).Returns("Name");
         reader.Setup(r => r.GetDecimal(3)).Returns(10m);
-        reader.Setup(r => r.GetBoolean(4)).Returns(false);
+        reader.Setup(r => r.GetBoolean(4)).Returns(value: false);
         reader.Setup(r => r.GetDateTime(5)).Returns(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 
         var mapper = default(SampleDtoMapper);

@@ -6,6 +6,7 @@ namespace AdaskoTheBeAsT.ValueSql.Attributes;
 /// Marks a class or struct for Table-Valued Parameter (TVP) code generation.
 /// Generates optimized mapping code to convert collections to SQL Server TVPs.
 /// </summary>
+/// <param name="typeName">The SQL Server user-defined table type name (e.g., "dbo.ProductTableType").</param>
 /// <example>
 /// <code>
 /// [ValueSqlTvp("dbo.ProductTableType")]
@@ -26,21 +27,12 @@ namespace AdaskoTheBeAsT.ValueSql.Attributes;
 /// </code>
 /// </example>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false)]
-public sealed class ValueSqlTvpAttribute : Attribute
+public sealed class ValueSqlTvpAttribute(string typeName) : Attribute
 {
-    /// <summary>
-    /// Creates a new TVP attribute with the specified SQL type name.
-    /// </summary>
-    /// <param name="typeName">The SQL Server user-defined table type name (e.g., "dbo.ProductTableType").</param>
-    public ValueSqlTvpAttribute(string typeName)
-    {
-        TypeName = typeName;
-    }
-
     /// <summary>
     /// The SQL Server user-defined table type name.
     /// </summary>
-    public string TypeName { get; }
+    public string TypeName { get; } = typeName;
 
     /// <summary>
     /// Optional schema override. If not set, schema is extracted from TypeName.

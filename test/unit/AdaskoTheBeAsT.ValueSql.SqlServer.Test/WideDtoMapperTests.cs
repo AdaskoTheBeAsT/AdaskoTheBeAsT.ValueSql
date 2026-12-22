@@ -20,8 +20,8 @@ public class WideDtoMapperTests
         var payload = new byte[] { 1, 2, 3 };
         var optionalPayload = new byte[] { 9, 8 };
 
-        var reader = new Mock<IDataReader>(MockBehavior.Loose);
-        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(false);
+        var reader = new Mock<IDataReader>(MockBehavior.Strict);
+        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(value: false);
         reader.Setup(r => r.GetInt32(0)).Returns(11);
         reader.Setup(r => r.GetInt32(1)).Returns((int)WideStatus.Closed);
         reader.Setup(r => r.GetInt16(2)).Returns((short)WideLevel.High);
@@ -57,12 +57,12 @@ public class WideDtoMapperTests
     public void Map_ShouldReturnNulls_ForNullableColumns_WhenDbNull()
     {
         // Arrange
-        var reader = new Mock<IDataReader>(MockBehavior.Loose);
-        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(false);
-        reader.Setup(r => r.IsDBNull(2)).Returns(true);
-        reader.Setup(r => r.IsDBNull(4)).Returns(true);
-        reader.Setup(r => r.IsDBNull(6)).Returns(true);
-        reader.Setup(r => r.IsDBNull(10)).Returns(true);
+        var reader = new Mock<IDataReader>(MockBehavior.Strict);
+        reader.Setup(r => r.IsDBNull(It.IsAny<int>())).Returns(value: false);
+        reader.Setup(r => r.IsDBNull(2)).Returns(value: true);
+        reader.Setup(r => r.IsDBNull(4)).Returns(value: true);
+        reader.Setup(r => r.IsDBNull(6)).Returns(value: true);
+        reader.Setup(r => r.IsDBNull(10)).Returns(value: true);
         reader.Setup(r => r.GetInt32(0)).Returns(1);
         reader.Setup(r => r.GetInt32(1)).Returns((int)WideStatus.Active);
         reader.Setup(r => r.GetValue(3)).Returns(Array.Empty<byte>());

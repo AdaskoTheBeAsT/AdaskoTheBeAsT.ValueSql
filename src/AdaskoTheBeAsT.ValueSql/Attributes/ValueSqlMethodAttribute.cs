@@ -5,22 +5,14 @@ namespace AdaskoTheBeAsT.ValueSql.Attributes;
 /// <summary>
 /// Marks a partial method in a [ValueSqlRepository] class for implementation generation.
 /// </summary>
+/// <param name="sql">The SQL command or stored procedure name to execute.</param>
 [AttributeUsage(AttributeTargets.Method)]
-public sealed class ValueSqlMethodAttribute : Attribute
+public sealed class ValueSqlMethodAttribute(string sql) : Attribute
 {
-    /// <summary>
-    /// Initializes a new instance of the <see cref="ValueSqlMethodAttribute"/> class.
-    /// </summary>
-    /// <param name="sql">The SQL command or stored procedure name to execute.</param>
-    public ValueSqlMethodAttribute(string sql)
-    {
-        Sql = sql;
-    }
-
     /// <summary>
     /// Gets the SQL command or stored procedure name.
     /// </summary>
-    public string Sql { get; }
+    public string Sql { get; } = sql;
 
     /// <summary>
     /// Gets or sets a value indicating whether Sql is a stored procedure name.

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Text;
 using AdaskoTheBeAsT.ValueSql.SourceGenerator;
+using AdaskoTheBeAsT.ValueSql.SourceGenerator.Builders;
 
 namespace AdaskoTheBeAsT.ValueSql.SqlServer;
 
@@ -56,7 +56,7 @@ public static class SqlServerTvpMapperClassGenerator
         int generationMode,
         IList<PropertyColumnInfo> properties)
     {
-        var arr = properties as PropertyColumnInfo[] ?? properties.ToArray();
+        var arr = properties as PropertyColumnInfo[] ?? [.. properties];
         var tvp = new TvpTypeInfo(
             namespaceName,
             className,
@@ -111,7 +111,7 @@ public static class SqlServerTvpMapperClassGenerator
             return;
         }
 
-        sb.AppendLine($"namespace {namespaceName};");
+        sb.AppendInterpolatedLine($"namespace {namespaceName};");
         sb.AppendLine();
     }
 
@@ -122,8 +122,8 @@ public static class SqlServerTvpMapperClassGenerator
         var properties = tvpType.Properties;
 
         sb.AppendLine("/// <summary>");
-        sb.AppendLine($"/// High-performance TVP mapper for {tvpType.ClassName}.");
-        sb.AppendLine($"/// SQL Type: {fullTypeName}");
+        sb.AppendInterpolatedLine($"/// High-performance TVP mapper for {tvpType.ClassName}.");
+        sb.AppendInterpolatedLine($"/// SQL Type: {fullTypeName}");
         sb.AppendLine("/// </summary>");
 
         var interfaces = new List<string>();
@@ -139,7 +139,7 @@ public static class SqlServerTvpMapperClassGenerator
 
         var interfaceList = interfaces.Count > 0 ? $" : {string.Join(", ", interfaces)}" : string.Empty;
 
-        sb.AppendLine($"{accessibility} readonly struct {tvpType.MapperName}{interfaceList}");
+        sb.AppendInterpolatedLine($"{accessibility} readonly struct {tvpType.MapperName}{interfaceList}");
         sb.AppendLine("{");
 
         if (tvpType.GenerationMode == 0 || tvpType.GenerationMode == 2)
@@ -173,7 +173,7 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine("}");
     }
 
-    private static void GenerateMetaDataCache(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
+    private static void GenerateMetaDataCache(StringBuilder sb, EquatableArray<PropertyColumnInfo> properties)
     {
         sb.AppendLine("    private static readonly SqlMetaData[] CachedMetaData =");
         sb.AppendLine("    [");
@@ -184,7 +184,7 @@ public static class SqlServerTvpMapperClassGenerator
             var sqlDbType = GetSqlDbType(prop);
             var metaData = GetSqlMetaDataConstructor(prop, sqlDbType);
             var comma = i < properties.Count - 1 ? "," : string.Empty;
-            sb.AppendLine($"        {metaData}{comma}");
+            sb.AppendInterpolatedLine($"        {metaData}{comma}");
         }
 
         sb.AppendLine("    ];");
@@ -193,7 +193,7 @@ public static class SqlServerTvpMapperClassGenerator
     private static void GenerateSqlTypeName(StringBuilder sb, string fullTypeName)
     {
         sb.AppendLine(XmlInheritDoc);
-        sb.AppendLine($"    public string SqlTypeName => \"{fullTypeName}\";");
+        sb.AppendInterpolatedLine($"    public string SqlTypeName => \"{fullTypeName}\";");
     }
 
     private static void GenerateGetMetaData(StringBuilder sb)
@@ -206,7 +206,7 @@ public static class SqlServerTvpMapperClassGenerator
     private static void GenerateFillRecord(
         StringBuilder sb,
         string typeReference,
-        IReadOnlyList<PropertyColumnInfo> properties)
+        EquatableArray<PropertyColumnInfo> properties)
     {
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Populates a reusable <see cref=\"SqlDataRecord\"/> from a single item with zero boxing.");
@@ -214,14 +214,14 @@ public static class SqlServerTvpMapperClassGenerator
         var implOption = properties.Count <= 8
             ? "MethodImplOptions.AggressiveInlining"
             : "MethodImplOptions.AggressiveOptimization";
-        sb.AppendLine($"    [MethodImpl({implOption})]");
-        sb.AppendLine($"    public void FillRecord(SqlDataRecord record, in {typeReference} item)");
+        sb.AppendInterpolatedLine($"    [MethodImpl({implOption})]");
+        sb.AppendInterpolatedLine($"    public void FillRecord(SqlDataRecord record, in {typeReference} item)");
         sb.AppendLine(MemberOpenBrace);
 
         for (var i = 0; i < properties.Count; i++)
         {
             var setStatement = GenerateSetValueStatement(i, properties[i]);
-            sb.AppendLine($"        {setStatement}");
+            sb.AppendInterpolatedLine($"        {setStatement}");
         }
 
         sb.AppendLine(MemberCloseBrace);
@@ -241,14 +241,14 @@ public static class SqlServerTvpMapperClassGenerator
     private static void GenerateToSqlDataRecordsDispatch(StringBuilder sb, string typeReference)
     {
         sb.AppendLine(XmlInheritDoc);
-        sb.AppendLine($"    public IEnumerable<SqlDataRecord> ToSqlDataRecords(IEnumerable<{typeReference}> items)");
+        sb.AppendInterpolatedLine($"    public IEnumerable<SqlDataRecord> ToSqlDataRecords(IEnumerable<{typeReference}> items)");
         sb.AppendLine(MemberOpenBrace);
-        sb.AppendLine($"        if (items is List<{typeReference}> list)");
+        sb.AppendInterpolatedLine($"        if (items is List<{typeReference}> list)");
         sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            return ToSqlDataRecords(list);");
         sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
-        sb.AppendLine($"        if (items is {typeReference}[] array)");
+        sb.AppendInterpolatedLine($"        if (items is {typeReference}[] array)");
         sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            return ToSqlDataRecords(array);");
         sb.AppendLine(BlockCloseBrace);
@@ -262,7 +262,7 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Fast path for <see cref=\"List{T}\"/> avoiding boxed <see cref=\"IEnumerator{T}\"/> allocations.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine($"    public IEnumerable<SqlDataRecord> ToSqlDataRecords(List<{typeReference}> items)");
+        sb.AppendInterpolatedLine($"    public IEnumerable<SqlDataRecord> ToSqlDataRecords(List<{typeReference}> items)");
         sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var record = new SqlDataRecord(CachedMetaData);");
         sb.AppendLine("        var count = items.Count;");
@@ -280,7 +280,7 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Fast path for arrays avoiding boxed <see cref=\"IEnumerator{T}\"/> allocations.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine($"    public IEnumerable<SqlDataRecord> ToSqlDataRecords({typeReference}[] items)");
+        sb.AppendInterpolatedLine($"    public IEnumerable<SqlDataRecord> ToSqlDataRecords({typeReference}[] items)");
         sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var record = new SqlDataRecord(CachedMetaData);");
         sb.AppendLine("        for (var i = 0; i < items.Length; i++)");
@@ -293,7 +293,7 @@ public static class SqlServerTvpMapperClassGenerator
 
     private static void GenerateToSqlDataRecordsFallback(StringBuilder sb, string typeReference)
     {
-        sb.AppendLine($"    private IEnumerable<SqlDataRecord> EnumerateRecords(IEnumerable<{typeReference}> items)");
+        sb.AppendInterpolatedLine($"    private IEnumerable<SqlDataRecord> EnumerateRecords(IEnumerable<{typeReference}> items)");
         sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var record = new SqlDataRecord(CachedMetaData);");
         sb.AppendLine("        foreach (var item in items)");
@@ -307,9 +307,9 @@ public static class SqlServerTvpMapperClassGenerator
     private static void GenerateToDataReader(StringBuilder sb, string typeReference, string readerName)
     {
         sb.AppendLine(XmlInheritDoc);
-        sb.AppendLine($"    public IDataReader ToDataReader(IEnumerable<{typeReference}> items)");
+        sb.AppendInterpolatedLine($"    public IDataReader ToDataReader(IEnumerable<{typeReference}> items)");
         sb.AppendLine(MemberOpenBrace);
-        sb.AppendLine($"        return new {readerName}(items);");
+        sb.AppendInterpolatedLine($"        return new {readerName}(items);");
         sb.AppendLine(MemberCloseBrace);
     }
 
@@ -333,26 +333,26 @@ public static class SqlServerTvpMapperClassGenerator
     private static void GenerateDataReaderHeader(StringBuilder sb, string typeReference, string readerName)
     {
         sb.AppendLine("/// <summary>");
-        sb.AppendLine($"/// Streaming IDataReader implementation for {readerName}.");
+        sb.AppendInterpolatedLine($"/// Streaming IDataReader implementation for {readerName}.");
         sb.AppendLine("/// </summary>");
         sb.AppendLine("[SkipLocalsInit]");
-        sb.AppendLine($"internal sealed class {readerName} : DbDataReader");
+        sb.AppendInterpolatedLine($"internal sealed class {readerName} : DbDataReader");
         sb.AppendLine("{");
-        sb.AppendLine($"    private readonly IEnumerator<{typeReference}>? _enumerator;");
-        sb.AppendLine($"    private readonly List<{typeReference}>? _list;");
-        sb.AppendLine($"    private readonly {typeReference}[]? _array;");
+        sb.AppendInterpolatedLine($"    private readonly IEnumerator<{typeReference}>? _enumerator;");
+        sb.AppendInterpolatedLine($"    private readonly List<{typeReference}>? _list;");
+        sb.AppendInterpolatedLine($"    private readonly {typeReference}[]? _array;");
         sb.AppendLine("    private int _index = -1;");
-        sb.AppendLine($"    private {typeReference} _current = default!;");
+        sb.AppendInterpolatedLine($"    private {typeReference} _current = default!;");
         sb.AppendLine("    private bool _disposed;");
         sb.AppendLine();
         sb.AppendLine(MethodImplAggressiveInlining);
-        sb.AppendLine($"    public {readerName}(IEnumerable<{typeReference}> items)");
+        sb.AppendInterpolatedLine($"    public {readerName}(IEnumerable<{typeReference}> items)");
         sb.AppendLine(MemberOpenBrace);
-        sb.AppendLine($"        if (items is List<{typeReference}> list)");
+        sb.AppendInterpolatedLine($"        if (items is List<{typeReference}> list)");
         sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            _list = list;");
         sb.AppendLine(BlockCloseBrace);
-        sb.AppendLine($"        else if (items is {typeReference}[] array)");
+        sb.AppendInterpolatedLine($"        else if (items is {typeReference}[] array)");
         sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            _array = array;");
         sb.AppendLine(BlockCloseBrace);
@@ -364,7 +364,7 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine();
     }
 
-    private static void GenerateDataReaderArrays(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
+    private static void GenerateDataReaderArrays(StringBuilder sb, EquatableArray<PropertyColumnInfo> properties)
     {
         sb.AppendLine("    private static readonly string[] ColumnNames =");
         sb.AppendLine("    [");
@@ -373,7 +373,7 @@ public static class SqlServerTvpMapperClassGenerator
             var prop = properties[i];
             var columnName = prop.ColumnName ?? prop.PropertyName;
             var comma = i < properties.Count - 1 ? "," : string.Empty;
-            sb.AppendLine($"        \"{columnName}\"{comma}");
+            sb.AppendInterpolatedLine($"        \"{columnName}\"{comma}");
         }
 
         sb.AppendLine("    ];");
@@ -388,7 +388,7 @@ public static class SqlServerTvpMapperClassGenerator
                 var prop = properties[i];
                 var columnName = prop.ColumnName ?? prop.PropertyName;
                 var comma = i < properties.Count - 1 ? "," : string.Empty;
-                sb.AppendLine($"        {{ \"{columnName}\", {i.ToString(CultureInfo.InvariantCulture)} }}{comma}");
+                sb.AppendInterpolatedLine($"        {{ \"{columnName}\", {i.ToString(CultureInfo.InvariantCulture)} }}{comma}");
             }
 
             sb.AppendLine("    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);");
@@ -402,7 +402,7 @@ public static class SqlServerTvpMapperClassGenerator
             var prop = properties[i];
             var clrType = GetDataReaderFieldTypeForTypeof(prop);
             var comma = i < properties.Count - 1 ? "," : string.Empty;
-            sb.AppendLine($"        typeof({clrType}){comma}");
+            sb.AppendInterpolatedLine($"        typeof({clrType}){comma}");
         }
 
         sb.AppendLine("    ];");
@@ -411,7 +411,7 @@ public static class SqlServerTvpMapperClassGenerator
 
     private static void GenerateDataReaderProperties(StringBuilder sb, int fieldCount)
     {
-        sb.AppendLine($"    public override int FieldCount => {fieldCount.ToString(CultureInfo.InvariantCulture)};");
+        sb.AppendInterpolatedLine($"    public override int FieldCount => {fieldCount.ToString(CultureInfo.InvariantCulture)};");
         sb.AppendLine("    public override int Depth => 0;");
         sb.AppendLine("    public override bool IsClosed => _disposed;");
         sb.AppendLine("    public override int RecordsAffected => -1;");
@@ -474,7 +474,7 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine();
     }
 
-    private static void GenerateDataReaderGetValue(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
+    private static void GenerateDataReaderGetValue(StringBuilder sb, EquatableArray<PropertyColumnInfo> properties)
     {
         sb.AppendLine(MethodImplAggressiveInlining);
         sb.AppendLine("    public override object GetValue(int i)");
@@ -485,7 +485,7 @@ public static class SqlServerTvpMapperClassGenerator
         for (var i = 0; i < properties.Count; i++)
         {
             var valueExpr = GetValueExpression(properties[i]);
-            sb.AppendLine($"            {i.ToString(CultureInfo.InvariantCulture)} => {valueExpr},");
+            sb.AppendInterpolatedLine($"            {i.ToString(CultureInfo.InvariantCulture)} => {valueExpr},");
         }
 
         sb.AppendLine("            _ => throw new IndexOutOfRangeException(),");
@@ -575,7 +575,7 @@ public static class SqlServerTvpMapperClassGenerator
             : nonNullExpr;
     }
 
-    private static void GenerateDataReaderHelperMethods(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
+    private static void GenerateDataReaderHelperMethods(StringBuilder sb, EquatableArray<PropertyColumnInfo> properties)
     {
         sb.AppendLine(MethodImplAggressiveInlining);
         sb.AppendLine("    public override string GetName(int i) => ColumnNames[i];");
@@ -589,7 +589,7 @@ public static class SqlServerTvpMapperClassGenerator
             for (var i = 0; i < properties.Count; i++)
             {
                 var colName = properties[i].ColumnName ?? properties[i].PropertyName;
-                sb.AppendLine($"        if (string.Equals(name, \"{colName}\", StringComparison.OrdinalIgnoreCase)) return {i.ToString(CultureInfo.InvariantCulture)};");
+                sb.AppendInterpolatedLine($"        if (string.Equals(name, \"{colName}\", StringComparison.OrdinalIgnoreCase)) return {i.ToString(CultureInfo.InvariantCulture)};");
             }
 
             sb.AppendLine("        return -1;");
@@ -612,7 +612,7 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine();
     }
 
-    private static void GenerateIsDBNull(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
+    private static void GenerateIsDBNull(StringBuilder sb, EquatableArray<PropertyColumnInfo> properties)
     {
         sb.AppendLine(MethodImplAggressiveInlining);
         sb.AppendLine("    public override bool IsDBNull(int i)");
@@ -624,7 +624,7 @@ public static class SqlServerTvpMapperClassGenerator
         {
             var prop = properties[i];
             var nullCheck = prop.IsNullable ? $"item.{prop.PropertyName} == null" : "false";
-            sb.AppendLine($"            {i.ToString(CultureInfo.InvariantCulture)} => {nullCheck},");
+            sb.AppendInterpolatedLine($"            {i.ToString(CultureInfo.InvariantCulture)} => {nullCheck},");
         }
 
         sb.AppendLine("            _ => throw new IndexOutOfRangeException(),");
@@ -633,13 +633,13 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine();
     }
 
-    private static void GenerateDataReaderGetValues(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
+    private static void GenerateDataReaderGetValues(StringBuilder sb, EquatableArray<PropertyColumnInfo> properties)
     {
         sb.AppendLine("    private static readonly DataTable CachedSchemaTable = CreateSchemaTable();");
         sb.AppendLine();
         sb.AppendLine("    public override int GetValues(object[] values)");
         sb.AppendLine(MemberOpenBrace);
-        sb.AppendLine($"        var count = Math.Min(values.Length, {properties.Count.ToString(CultureInfo.InvariantCulture)});");
+        sb.AppendInterpolatedLine($"        var count = Math.Min(values.Length, {properties.Count.ToString(CultureInfo.InvariantCulture)});");
         sb.AppendLine("        for (var i = 0; i < count; i++)");
         sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            values[i] = GetValue(i);");
@@ -654,7 +654,7 @@ public static class SqlServerTvpMapperClassGenerator
         GenerateCreateSchemaTable(sb, properties);
     }
 
-    private static void GenerateCreateSchemaTable(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
+    private static void GenerateCreateSchemaTable(StringBuilder sb, EquatableArray<PropertyColumnInfo> properties)
     {
         sb.AppendLine("    private static DataTable CreateSchemaTable()");
         sb.AppendLine(MemberOpenBrace);
@@ -678,7 +678,7 @@ public static class SqlServerTvpMapperClassGenerator
             var precision = prop.Precision.ToString(CultureInfo.InvariantCulture);
             var scale = prop.Scale.ToString(CultureInfo.InvariantCulture);
             var allowNull = prop.IsNullable ? "true" : "false";
-            sb.AppendLine($"        table.Rows.Add(\"{colName}\", {i.ToString(CultureInfo.InvariantCulture)}, {size.ToString(CultureInfo.InvariantCulture)}, (short){precision}, (short){scale}, typeof({clrType}), {allowNull}, false, false, false);");
+            sb.AppendInterpolatedLine($"        table.Rows.Add(\"{colName}\", {i.ToString(CultureInfo.InvariantCulture)}, {size.ToString(CultureInfo.InvariantCulture)}, (short){precision}, (short){scale}, typeof({clrType}), {allowNull}, false, false, false);");
         }
 
         sb.AppendLine("        return table;");
@@ -714,7 +714,7 @@ public static class SqlServerTvpMapperClassGenerator
         sb.AppendLine(MemberCloseBrace);
     }
 
-    private static void GenerateTypeSpecificGetters(StringBuilder sb, IReadOnlyList<PropertyColumnInfo> properties)
+    private static void GenerateTypeSpecificGetters(StringBuilder sb, EquatableArray<PropertyColumnInfo> properties)
     {
         GenerateTypedGetter(sb, "bool", "GetBoolean", properties);
         GenerateTypedGetter(sb, "byte", "GetByte", properties);
@@ -776,7 +776,7 @@ public static class SqlServerTvpMapperClassGenerator
         StringBuilder sb,
         string returnType,
         string methodName,
-        IReadOnlyList<PropertyColumnInfo> properties)
+        EquatableArray<PropertyColumnInfo> properties)
     {
         var matchingProps = new List<(int Index, PropertyColumnInfo Prop)>();
         for (var i = 0; i < properties.Count; i++)
@@ -791,7 +791,7 @@ public static class SqlServerTvpMapperClassGenerator
 
         if (matchingProps.Count == 0)
         {
-            sb.AppendLine($"    public override {returnType} {methodName}(int i) => ({returnType})GetValue(i);");
+            sb.AppendInterpolatedLine($"    public override {returnType} {methodName}(int i) => ({returnType})GetValue(i);");
             return;
         }
 
@@ -799,11 +799,11 @@ public static class SqlServerTvpMapperClassGenerator
         {
             var (idx, prop) = matchingProps[0];
             var accessor = BuildDirectTypedAccessor("_current", prop);
-            sb.AppendLine($"    public override {returnType} {methodName}(int i) => i == {idx.ToString(CultureInfo.InvariantCulture)} ? {accessor} : ({returnType})GetValue(i);");
+            sb.AppendInterpolatedLine($"    public override {returnType} {methodName}(int i) => i == {idx.ToString(CultureInfo.InvariantCulture)} ? {accessor} : ({returnType})GetValue(i);");
             return;
         }
 
-        sb.AppendLine($"    public override {returnType} {methodName}(int i)");
+        sb.AppendInterpolatedLine($"    public override {returnType} {methodName}(int i)");
         sb.AppendLine(MemberOpenBrace);
         sb.AppendLine("        var item = _current;");
         sb.AppendLine("        return i switch");
@@ -811,10 +811,10 @@ public static class SqlServerTvpMapperClassGenerator
         foreach (var (idx, prop) in matchingProps)
         {
             var accessor = BuildDirectTypedAccessor("item", prop);
-            sb.AppendLine($"            {idx.ToString(CultureInfo.InvariantCulture)} => {accessor},");
+            sb.AppendInterpolatedLine($"            {idx.ToString(CultureInfo.InvariantCulture)} => {accessor},");
         }
 
-        sb.AppendLine($"            _ => ({returnType})GetValue(i),");
+        sb.AppendInterpolatedLine($"            _ => ({returnType})GetValue(i),");
         sb.AppendLine("        };");
         sb.AppendLine(MemberCloseBrace);
     }

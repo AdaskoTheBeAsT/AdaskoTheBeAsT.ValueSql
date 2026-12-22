@@ -1,3 +1,4 @@
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
 using Testcontainers.MsSql;
@@ -71,19 +72,20 @@ public sealed class SqlServerContainerFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync();
-        await SeedAsync();
+        var ct = TestContext.Current.CancellationToken;
+        await _container.StartAsync(ct);
+        await SeedAsync(ct);
     }
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
 
-    private async Task SeedAsync()
+    private async Task SeedAsync(CancellationToken ct)
     {
         await using var connection = new SqlConnection(ConnectionString);
-        await connection.OpenAsync();
+        await connection.OpenAsync(ct);
 
         await using var command = connection.CreateCommand();
         command.CommandText = SeedSql;
-        await command.ExecuteNonQueryAsync();
+        await command.ExecuteNonQueryAsync(ct);
     }
 }

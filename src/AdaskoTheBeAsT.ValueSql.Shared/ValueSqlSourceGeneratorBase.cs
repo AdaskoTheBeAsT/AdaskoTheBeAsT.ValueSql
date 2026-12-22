@@ -9,7 +9,8 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace AdaskoTheBeAsT.ValueSql.SourceGenerator;
 
-public abstract class ValueSqlSourceGeneratorBase
+public abstract class ValueSqlSourceGeneratorBase(
+    ISourceGeneratorHelper sourceGeneratorHelper)
 {
     private const string ValueSqlMapperAttributeMetadataName = "AdaskoTheBeAsT.ValueSql.Attributes.ValueSqlMapperAttribute";
     private const string ValueSqlColumnAttributeMetadataName = "AdaskoTheBeAsT.ValueSql.Attributes.ValueSqlColumnAttribute";
@@ -20,13 +21,7 @@ public abstract class ValueSqlSourceGeneratorBase
             SymbolDisplayMiscellaneousOptions.UseSpecialTypes |
             SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
-    private readonly ISourceGeneratorHelper _sourceGeneratorHelper;
-
-    protected ValueSqlSourceGeneratorBase(
-        ISourceGeneratorHelper sourceGeneratorHelper)
-    {
-        _sourceGeneratorHelper = sourceGeneratorHelper;
-    }
+    private readonly ISourceGeneratorHelper _sourceGeneratorHelper = sourceGeneratorHelper;
 
     public virtual void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -213,7 +208,7 @@ public abstract class ValueSqlSourceGeneratorBase
                 isConstructorParameter: false));
         }
 
-        return result.ToArray();
+        return [.. result];
     }
 
     private static PropertyColumnInfo[] ExtractReadableProperties(
@@ -238,10 +233,7 @@ public abstract class ValueSqlSourceGeneratorBase
         foreach (var prop in properties)
         {
             IParameterSymbol? matchedParam = null;
-            if (paramLookup is not null)
-            {
-                paramLookup.TryGetValue(prop.Name, out matchedParam);
-            }
+            paramLookup?.TryGetValue(prop.Name, out matchedParam);
 
             if (ignoreAttributeSymbol is not null &&
                 (HasAttribute(prop, ignoreAttributeSymbol) ||
@@ -263,7 +255,7 @@ public abstract class ValueSqlSourceGeneratorBase
                 isConstructorParameter: false));
         }
 
-        return result.ToArray();
+        return [.. result];
     }
 
     private static List<IPropertySymbol> CollectInheritedPublicProperties(INamedTypeSymbol typeSymbol)
@@ -537,27 +529,15 @@ public abstract class ValueSqlSourceGeneratorBase
         }
     }
 
-    private struct ColumnMetadata
+    private struct ColumnMetadata(string defaultColumnName)
     {
-        public string ColumnName;
+        public string ColumnName = defaultColumnName;
         public int? Ordinal;
-        public int Length;
-        public byte Precision;
-        public byte Scale;
+        public int Length = -2;
+        public byte Precision = 18;
+        public byte Scale = 4;
         public string? SqlType;
-        public byte DateTimePrecision;
+        public byte DateTimePrecision = 7;
         public bool Deduplicate;
-
-        public ColumnMetadata(string defaultColumnName)
-        {
-            ColumnName = defaultColumnName;
-            Ordinal = null;
-            Length = -2;
-            Precision = 18;
-            Scale = 4;
-            SqlType = null;
-            DateTimePrecision = 7;
-            Deduplicate = false;
-        }
     }
 }

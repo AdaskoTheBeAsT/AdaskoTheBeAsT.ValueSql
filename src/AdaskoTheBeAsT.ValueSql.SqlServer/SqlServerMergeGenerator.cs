@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using AdaskoTheBeAsT.ValueSql.SourceGenerator;
+using AdaskoTheBeAsT.ValueSql.SourceGenerator.Builders;
 
 namespace AdaskoTheBeAsT.ValueSql.SqlServer;
 
@@ -31,9 +31,9 @@ public static class SqlServerMergeGenerator
             mergeType.TargetAlias,
             mergeType.SourceAlias,
             mergeType.ParameterName,
-            mergeType.MatchColumns.ToList(),
-            mergeType.UpdateColumns.ToList(),
-            mergeType.InsertColumns.ToList(),
+            [.. mergeType.MatchColumns],
+            [.. mergeType.UpdateColumns],
+            [.. mergeType.InsertColumns],
             mergeType.Operations,
             mergeType.UpdateCondition,
             mergeType.DeleteCondition,
@@ -74,8 +74,8 @@ public static class SqlServerMergeGenerator
         var sb = new StringBuilder(512);
         var fullTableName = string.IsNullOrEmpty(schema) ? targetTable : $"{schema}.{targetTable}";
 
-        sb.AppendLine($"MERGE INTO {fullTableName} AS {targetAlias}");
-        sb.AppendLine($"USING {parameterName} AS {sourceAlias}");
+        sb.AppendInterpolatedLine($"MERGE INTO {fullTableName} AS {targetAlias}");
+        sb.AppendInterpolatedLine($"USING {parameterName} AS {sourceAlias}");
 
         AppendOnClause(sb, targetAlias, sourceAlias, matchColumns);
         AppendUpdateClause(sb, targetAlias, sourceAlias, updateColumns, operations, updateCondition);
@@ -159,7 +159,7 @@ public static class SqlServerMergeGenerator
                 sb.Append(" AND ");
             }
 
-            sb.Append($"{targetAlias}.{matchColumns[i]} = {sourceAlias}.{matchColumns[i]}");
+            sb.AppendInterpolated($"{targetAlias}.{matchColumns[i]} = {sourceAlias}.{matchColumns[i]}");
         }
 
         sb.AppendLine();
@@ -181,7 +181,7 @@ public static class SqlServerMergeGenerator
         sb.Append("WHEN MATCHED");
         if (!string.IsNullOrEmpty(updateCondition))
         {
-            sb.Append($" AND {updateCondition}");
+            sb.AppendInterpolated($" AND {updateCondition}");
         }
 
         sb.AppendLine(" THEN");
@@ -193,7 +193,7 @@ public static class SqlServerMergeGenerator
                 sb.Append(", ");
             }
 
-            sb.Append($"{targetAlias}.{updateColumns[i]} = {sourceAlias}.{updateColumns[i]}");
+            sb.AppendInterpolated($"{targetAlias}.{updateColumns[i]} = {sourceAlias}.{updateColumns[i]}");
         }
 
         sb.AppendLine();
@@ -217,7 +217,7 @@ public static class SqlServerMergeGenerator
                 sb.Append(", ");
             }
 
-            sb.Append($"{sourceAlias}.{insertColumns[i]}");
+            sb.AppendInterpolated($"{sourceAlias}.{insertColumns[i]}");
         }
 
         sb.Append(')');
@@ -234,7 +234,7 @@ public static class SqlServerMergeGenerator
         sb.Append("WHEN NOT MATCHED BY SOURCE");
         if (!string.IsNullOrEmpty(deleteCondition))
         {
-            sb.Append($" AND {deleteCondition}");
+            sb.AppendInterpolated($" AND {deleteCondition}");
         }
 
         sb.AppendLine(" THEN");
@@ -302,17 +302,17 @@ public static class SqlServerMergeGenerator
 
         if (!string.IsNullOrEmpty(mergeType.NamespaceName))
         {
-            sb.AppendLine($"namespace {mergeType.NamespaceName};");
+            sb.AppendInterpolatedLine($"namespace {mergeType.NamespaceName};");
             sb.AppendLine();
         }
 
         sb.AppendLine("/// <summary>");
-        sb.AppendLine($"/// MERGE extension methods for {mergeType.ClassName}.");
+        sb.AppendInterpolatedLine($"/// MERGE extension methods for {mergeType.ClassName}.");
         sb.AppendLine("/// </summary>");
-        sb.AppendLine($"{accessibility} static class {mergeType.ExtensionClassName}");
+        sb.AppendInterpolatedLine($"{accessibility} static class {mergeType.ExtensionClassName}");
         sb.AppendLine("{");
         sb.AppendLine("    public const string MergeSql = \"\"\"");
-        sb.AppendLine($"        {mergeSql.Replace("\r\n", "\n").Replace("\n", "\n        ")}");
+        sb.AppendInterpolatedLine($"        {mergeSql.Replace("\r\n", "\n").Replace("\n", "\n        ")}");
         sb.AppendLine("        \"\"\";");
         sb.AppendLine();
     }
@@ -370,11 +370,11 @@ public static class SqlServerMergeGenerator
         var hasDelete = (mergeType.Operations & 4) != 0;
 
         sb.AppendLine("    /// <summary>");
-        sb.AppendLine($"    /// Executes MERGE operation asynchronously for {mergeType.ClassName} items.");
+        sb.AppendInterpolatedLine($"    /// Executes MERGE operation asynchronously for {mergeType.ClassName} items.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine($"    public static async {returnType} {methodName}(");
+        sb.AppendInterpolatedLine($"    public static async {returnType} {methodName}(");
         sb.AppendLine("        this SqlConnection connection,");
-        sb.AppendLine($"        IEnumerable<{mergeType.TypeReference}> items,");
+        sb.AppendInterpolatedLine($"        IEnumerable<{mergeType.TypeReference}> items,");
         sb.AppendLine("        SqlTransaction? transaction = null,");
         sb.AppendLine("        int commandTimeout = 30,");
         sb.AppendLine("        CancellationToken ct = default)");
@@ -389,15 +389,15 @@ public static class SqlServerMergeGenerator
             sb.AppendLine();
         }
 
-        sb.AppendLine($"        var mapper = default({mergeType.TvpMapperName});");
+        sb.AppendInterpolatedLine($"        var mapper = default({mergeType.TvpMapperName});");
         sb.AppendLine("        await using var cmd = connection.CreateCommand();");
         sb.AppendLine("        cmd.CommandText = MergeSql;");
         sb.AppendLine("        cmd.CommandTimeout = commandTimeout;");
         sb.AppendLine("        cmd.Transaction = transaction;");
         sb.AppendLine();
-        sb.AppendLine($"        var param = new SqlParameter(\"{mergeType.ParameterName}\", SqlDbType.Structured)");
+        sb.AppendInterpolatedLine($"        var param = new SqlParameter(\"{mergeType.ParameterName}\", SqlDbType.Structured)");
         sb.AppendLine(BlockOpenBrace);
-        sb.AppendLine($"            TypeName = \"{mergeType.TvpFullTypeName}\",");
+        sb.AppendInterpolatedLine($"            TypeName = \"{mergeType.TvpFullTypeName}\",");
         sb.AppendLine("            Value = isEmpty ? null : mapper.ToSqlDataRecords(materialized),");
         sb.AppendLine("        };");
         sb.AppendLine("        cmd.Parameters.Add(param);");
@@ -421,7 +421,7 @@ public static class SqlServerMergeGenerator
 
             case OutputShape.Entity:
                 sb.AppendLine("        await using var reader = await cmd.ExecuteReaderAsync(CommandBehavior.SingleResult, ct).ConfigureAwait(false);");
-                sb.AppendLine($"        var entityMapper = default({mergeType.EntityMapperName});");
+                sb.AppendInterpolatedLine($"        var entityMapper = default({mergeType.EntityMapperName});");
                 sb.AppendLine("        return await entityMapper.ReadAllWithOrdinalsAsync(reader, cancellationToken: ct).ConfigureAwait(false);");
                 break;
 
@@ -437,10 +437,10 @@ public static class SqlServerMergeGenerator
                 break;
 
             case OutputShape.ActionAndEntity:
-                sb.AppendLine($"        var results = new List<{elementType}>();");
+                sb.AppendInterpolatedLine($"        var results = new List<{elementType}>();");
                 sb.AppendLine("        await using var reader = await cmd.ExecuteReaderAsync(CommandBehavior.SingleResult, ct).ConfigureAwait(false);");
-                sb.AppendLine($"        var entityMapper = default({mergeType.EntityMapperName});");
-                sb.AppendLine($"        var ordinals = new {mergeType.EntityMapperName}.Ordinals(reader);");
+                sb.AppendInterpolatedLine($"        var entityMapper = default({mergeType.EntityMapperName});");
+                sb.AppendInterpolatedLine($"        var ordinals = new {mergeType.EntityMapperName}.Ordinals(reader);");
                 sb.AppendLine("        while (await reader.ReadAsync(ct).ConfigureAwait(false))");
                 sb.AppendLine(BlockOpenBrace);
                 sb.AppendLine("            results.Add((reader.GetString(0), entityMapper.MapWithOrdinals(reader, in ordinals)));");
@@ -475,11 +475,11 @@ public static class SqlServerMergeGenerator
         var hasDelete = (mergeType.Operations & 4) != 0;
 
         sb.AppendLine("    /// <summary>");
-        sb.AppendLine($"    /// Executes MERGE operation synchronously for {mergeType.ClassName} items.");
+        sb.AppendInterpolatedLine($"    /// Executes MERGE operation synchronously for {mergeType.ClassName} items.");
         sb.AppendLine("    /// </summary>");
-        sb.AppendLine($"    public static {returnType} {methodName}(");
+        sb.AppendInterpolatedLine($"    public static {returnType} {methodName}(");
         sb.AppendLine("        this SqlConnection connection,");
-        sb.AppendLine($"        IEnumerable<{mergeType.TypeReference}> items,");
+        sb.AppendInterpolatedLine($"        IEnumerable<{mergeType.TypeReference}> items,");
         sb.AppendLine("        SqlTransaction? transaction = null,");
         sb.AppendLine("        int commandTimeout = 30)");
         sb.AppendLine("    {");
@@ -493,15 +493,15 @@ public static class SqlServerMergeGenerator
             sb.AppendLine();
         }
 
-        sb.AppendLine($"        var mapper = default({mergeType.TvpMapperName});");
+        sb.AppendInterpolatedLine($"        var mapper = default({mergeType.TvpMapperName});");
         sb.AppendLine("        using var cmd = connection.CreateCommand();");
         sb.AppendLine("        cmd.CommandText = MergeSql;");
         sb.AppendLine("        cmd.CommandTimeout = commandTimeout;");
         sb.AppendLine("        cmd.Transaction = transaction;");
         sb.AppendLine();
-        sb.AppendLine($"        var param = new SqlParameter(\"{mergeType.ParameterName}\", SqlDbType.Structured)");
+        sb.AppendInterpolatedLine($"        var param = new SqlParameter(\"{mergeType.ParameterName}\", SqlDbType.Structured)");
         sb.AppendLine(BlockOpenBrace);
-        sb.AppendLine($"            TypeName = \"{mergeType.TvpFullTypeName}\",");
+        sb.AppendInterpolatedLine($"            TypeName = \"{mergeType.TvpFullTypeName}\",");
         sb.AppendLine("            Value = isEmpty ? null : mapper.ToSqlDataRecords(materialized),");
         sb.AppendLine("        };");
         sb.AppendLine("        cmd.Parameters.Add(param);");
@@ -525,7 +525,7 @@ public static class SqlServerMergeGenerator
 
             case OutputShape.Entity:
                 sb.AppendLine("        using var reader = cmd.ExecuteReader(CommandBehavior.SingleResult);");
-                sb.AppendLine($"        var entityMapper = default({mergeType.EntityMapperName});");
+                sb.AppendInterpolatedLine($"        var entityMapper = default({mergeType.EntityMapperName});");
                 sb.AppendLine("        return entityMapper.ReadAllWithOrdinalsSync(reader);");
                 break;
 
@@ -541,10 +541,10 @@ public static class SqlServerMergeGenerator
                 break;
 
             case OutputShape.ActionAndEntity:
-                sb.AppendLine($"        var results = new List<{elementType}>();");
+                sb.AppendInterpolatedLine($"        var results = new List<{elementType}>();");
                 sb.AppendLine("        using var reader = cmd.ExecuteReader(CommandBehavior.SingleResult);");
-                sb.AppendLine($"        var entityMapper = default({mergeType.EntityMapperName});");
-                sb.AppendLine($"        var ordinals = new {mergeType.EntityMapperName}.Ordinals(reader);");
+                sb.AppendInterpolatedLine($"        var entityMapper = default({mergeType.EntityMapperName});");
+                sb.AppendInterpolatedLine($"        var ordinals = new {mergeType.EntityMapperName}.Ordinals(reader);");
                 sb.AppendLine("        while (reader.Read())");
                 sb.AppendLine(BlockOpenBrace);
                 sb.AppendLine("            results.Add((reader.GetString(0), entityMapper.MapWithOrdinals(reader, in ordinals)));");
@@ -571,21 +571,21 @@ public static class SqlServerMergeGenerator
 
     private static void GenerateEmptyHelper(StringBuilder sb, string typeReference)
     {
-        sb.AppendLine($"    private static bool IsEmptyCollection(IEnumerable<{typeReference}> items, out IEnumerable<{typeReference}> materialized)");
+        sb.AppendInterpolatedLine($"    private static bool IsEmptyCollection(IEnumerable<{typeReference}> items, out IEnumerable<{typeReference}> materialized)");
         sb.AppendLine("    {");
-        sb.AppendLine($"        if (items is ICollection<{typeReference}> collection)");
+        sb.AppendInterpolatedLine($"        if (items is ICollection<{typeReference}> collection)");
         sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            materialized = items;");
         sb.AppendLine("            return collection.Count == 0;");
         sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
-        sb.AppendLine($"        if (items is IReadOnlyCollection<{typeReference}> readOnlyCollection)");
+        sb.AppendInterpolatedLine($"        if (items is IReadOnlyCollection<{typeReference}> readOnlyCollection)");
         sb.AppendLine(BlockOpenBrace);
         sb.AppendLine("            materialized = items;");
         sb.AppendLine("            return readOnlyCollection.Count == 0;");
         sb.AppendLine(BlockCloseBrace);
         sb.AppendLine();
-        sb.AppendLine($"        var list = new List<{typeReference}>(items);");
+        sb.AppendInterpolatedLine($"        var list = new List<{typeReference}>(items);");
         sb.AppendLine("        materialized = list;");
         sb.AppendLine("        return list.Count == 0;");
         sb.AppendLine("    }");

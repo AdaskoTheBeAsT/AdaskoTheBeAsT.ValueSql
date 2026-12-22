@@ -6,22 +6,14 @@ namespace AdaskoTheBeAsT.ValueSql.Attributes;
 /// Configures SQL Server MERGE statement generation for a TVP class or struct.
 /// Apply alongside [ValueSqlTvp] to generate merge extension methods.
 /// </summary>
+/// <param name="targetTable">The target table name for the MERGE statement.</param>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
-public sealed class ValueSqlMergeAttribute : Attribute
+public sealed class ValueSqlMergeAttribute(string targetTable) : Attribute
 {
-    /// <summary>
-    /// Initializes a new instance of the <see cref="ValueSqlMergeAttribute"/> class.
-    /// </summary>
-    /// <param name="targetTable">The target table name for the MERGE statement.</param>
-    public ValueSqlMergeAttribute(string targetTable)
-    {
-        TargetTable = targetTable;
-    }
-
     /// <summary>
     /// Gets the target table name for the MERGE statement.
     /// </summary>
-    public string TargetTable { get; }
+    public string TargetTable { get; } = targetTable;
 
     /// <summary>
     /// Gets or sets the schema of the target table.

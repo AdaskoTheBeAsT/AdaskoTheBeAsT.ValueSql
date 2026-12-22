@@ -31,7 +31,7 @@ public static class BinaryReaderExtensions
 
     /// <summary>
     /// Reads a binary column directly into a <see cref="RecyclableMemoryStream"/> via <see cref="IBufferWriter{T}"/>,
-    /// returning <c>null</c> without renting a stream when the column is <c>DBNull</c>.
+    /// returning <see langword="null"/> without renting a stream when the column is <c>DBNull</c>.
     /// </summary>
     public static RecyclableMemoryStream? GetBinaryAsStreamOrNull(
         this SqlDataReader reader,
@@ -84,7 +84,7 @@ public static class BinaryReaderExtensions
 
     /// <summary>
     /// Asynchronously reads a binary column directly into a <see cref="RecyclableMemoryStream"/> via <see cref="IBufferWriter{T}"/>,
-    /// returning <c>null</c> without renting a stream when the column is <c>DBNull</c>.
+    /// returning <see langword="null"/> without renting a stream when the column is <c>DBNull</c>.
     /// </summary>
     public static async ValueTask<RecyclableMemoryStream?> GetBinaryAsStreamOrNullAsync(
         this SqlDataReader reader,
@@ -136,7 +136,7 @@ public static class BinaryReaderExtensions
             return default;
         }
 
-        var length = (int)reader.GetBytes(ordinal, 0, null, 0, 0);
+        var length = (int)reader.GetBytes(ordinal, 0, buffer: null, 0, 0);
         if (length == 0)
         {
             return default;
@@ -181,7 +181,7 @@ public static class BinaryReaderExtensions
             return ([], 0);
         }
 
-        var length = (int)reader.GetBytes(ordinal, 0, null, 0, 0);
+        var length = (int)reader.GetBytes(ordinal, 0, buffer: null, 0, 0);
         if (length == 0)
         {
             return ([], 0);
@@ -213,7 +213,7 @@ public static class BinaryReaderExtensions
 
     /// <summary>
     /// Reads a binary column using streaming for very large BLOBs.
-    /// Returns a stream that reads directly from the reader, or <c>null</c> for <c>DBNull</c>.
+    /// Returns a stream that reads directly from the reader, or <see langword="null"/> for <c>DBNull</c>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Stream? GetBinaryStream(

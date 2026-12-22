@@ -215,7 +215,7 @@ public static class UnsafeReaderExtensions
     }
 
     /// <summary>
-    /// Reads a nullable <see cref="char"/> value in a single lookup, returning <c>null</c> for <c>DBNull</c>.
+    /// Reads a nullable <see cref="char"/> value in a single lookup, returning <see langword="null"/> for <c>DBNull</c>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SkipLocalsInit]

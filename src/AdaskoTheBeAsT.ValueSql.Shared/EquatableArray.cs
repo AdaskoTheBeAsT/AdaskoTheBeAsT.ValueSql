@@ -9,20 +9,15 @@ namespace AdaskoTheBeAsT.ValueSql.SourceGenerator;
 /// incremental generator pipeline models where caching relies on value semantics.
 /// </summary>
 /// <typeparam name="T">The element type.</typeparam>
-public readonly struct EquatableArray<T>
+public readonly struct EquatableArray<T>(T[] array)
     : IEquatable<EquatableArray<T>>, IReadOnlyList<T>
     where T : IEquatable<T>
 {
-    private readonly T[]? _array;
-
-    public EquatableArray(T[] array)
-    {
-        _array = array;
-    }
+    private readonly T[]? _array = array;
 
     public int Count => _array?.Length ?? 0;
 
-    public T this[int index] => (_array ?? Array.Empty<T>())[index];
+    public T this[int index] => (_array ?? [])[index];
 
     public static bool operator ==(EquatableArray<T> left, EquatableArray<T> right) => left.Equals(right);
 
@@ -30,8 +25,8 @@ public readonly struct EquatableArray<T>
 
     public bool Equals(EquatableArray<T> other)
     {
-        var self = _array ?? Array.Empty<T>();
-        var that = other._array ?? Array.Empty<T>();
+        var self = _array ?? [];
+        var that = other._array ?? [];
 
         if (ReferenceEquals(self, that))
         {
@@ -58,8 +53,8 @@ public readonly struct EquatableArray<T>
 
     public override int GetHashCode()
     {
-        var array = _array;
-        if (array == null)
+        var items = _array;
+        if (items == null)
         {
             return 0;
         }
@@ -67,16 +62,16 @@ public readonly struct EquatableArray<T>
         unchecked
         {
             var hash = 17;
-            for (var i = 0; i < array.Length; i++)
+            for (var i = 0; i < items.Length; i++)
             {
-                hash = (hash * 31) + (array[i]?.GetHashCode() ?? 0);
+                hash = (hash * 31) + (items[i]?.GetHashCode() ?? 0);
             }
 
             return hash;
         }
     }
 
-    public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)(_array ?? Array.Empty<T>())).GetEnumerator();
+    public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)(_array ?? [])).GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
