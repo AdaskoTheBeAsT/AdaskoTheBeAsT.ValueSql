@@ -17,6 +17,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Tests run the generator in-process, so the Roslyn runtime assemblies must be copied to the output -->
+    <PackageReference Update="Microsoft.CodeAnalysis.Common" ExcludeAssets="none" />
+    <PackageReference Update="Microsoft.CodeAnalysis.CSharp" ExcludeAssets="none" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.ValueSql\AdaskoTheBeAsT.ValueSql.csproj" />
     <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.ValueSql.Runtime\AdaskoTheBeAsT.ValueSql.Runtime.csproj" />
     <ProjectReference Include="..\..\..\src\AdaskoTheBeAsT.ValueSql.SqlServer\AdaskoTheBeAsT.ValueSql.SqlServer.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />

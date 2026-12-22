@@ -56,6 +56,7 @@ public sealed class RuntimeComponentsTests
         var longCopy = new string('A', 200);
         ReferenceEquals(cache.GetOrAdd(longValue), longValue).Should().BeTrue();
         ReferenceEquals(cache.GetOrAdd(longCopy), longCopy).Should().BeTrue();
+        cache.GetOrAdd(longValue.AsSpan()).Should().Be(longValue).And.NotBeSameAs(cache.GetOrAdd(longValue.AsSpan()));
 
         cache.Clear();
         var afterClear = new string(category.ToCharArray());
@@ -118,6 +119,17 @@ public sealed class RuntimeComponentsTests
 
         var act = static () => ValueSqlMapperRegistry<UnregisteredDummyDto>.GetRequiredFastMapper();
         act.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void ValueSqlMapperRegistry_ShouldReturnMapper_RegisteredByGeneratedModuleInitializer()
+    {
+        var required = ValueSqlMapperRegistry<SampleDto>.GetRequiredFastMapper();
+
+        required.Should().BeOfType<SampleDtoMapper>();
+        ValueSqlMapperRegistry<SampleDto>.FastMapper.Should().BeSameAs(required);
+        ValueSqlMapperRegistry<SampleDto>.TryGetFastMapper(out var mapper).Should().BeTrue();
+        mapper.Should().BeSameAs(required);
     }
 
     [Fact]
