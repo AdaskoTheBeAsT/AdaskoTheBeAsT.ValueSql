@@ -204,12 +204,7 @@ For .NET 10.0 / .NET 11.0 runtime helpers (`ValueSqlReader`, `ValueSqlBulkReader
 dotnet add package AdaskoTheBeAsT.ValueSql.Runtime
 ```
 
-The generated code uses `[SkipLocalsInit]`, so the project that contains your DTOs must allow unsafe blocks. Without this setting the build fails with `CS0227`:
-```xml
-<PropertyGroup>
-  <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-</PropertyGroup>
-```
+The generated code uses `[SkipLocalsInit]`, which needs unsafe blocks. The `AdaskoTheBeAsT.ValueSql.SqlServer` package therefore sets `AllowUnsafeBlocks` to `true`, also in projects that reference it indirectly. A value you set yourself wins: with an explicit `false`, a project that contains mapped DTOs fails to build with `CS0227`.
 
 ---
 

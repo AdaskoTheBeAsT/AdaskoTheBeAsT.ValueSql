@@ -3,6 +3,8 @@
   <PropertyGroup>
     <AdaskoTheBeAsT_ValueSql_DbSchema Condition="'$(AdaskoTheBeAsT_ValueSql_DbSchema)' == ''">dbo</AdaskoTheBeAsT_ValueSql_DbSchema>
     <AdaskoTheBeAsT_ValueSql_UseOrdinal Condition="'$(AdaskoTheBeAsT_ValueSql_UseOrdinal)' == ''">false</AdaskoTheBeAsT_ValueSql_UseOrdinal>
+    <!-- The generated code uses [SkipLocalsInit], which the compiler rejects with CS0227 unless unsafe blocks are allowed. -->
+    <AllowUnsafeBlocks Condition="'$(AllowUnsafeBlocks)' == ''">true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <CompilerVisibleProperty Include="AdaskoTheBeAsT_ValueSql_DbSchema" />
